@@ -1,0 +1,21 @@
+# Build output
+Snoopy.app/
+engine/tinyasr/target/
+Resources/AppIcon.iconset/
+
+# Models are downloaded by scripts/fetch_models.sh (40 MB)
+Resources/models/*.gz
+Resources/models/*.tzf
+Resources/models/*.onnx
+Resources/models/*.tpar
+Resources/models/*.bin
+
+.DS_Store
+*.swp
+
+# Dev tool binaries
+tools/langtest
+tools/keytest
+
+# Release artifacts
+dist/

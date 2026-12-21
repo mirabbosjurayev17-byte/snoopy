@@ -1,0 +1,363 @@
+import AppKit
+import Foundation
+
+final class AppState {
+    static let shared = AppState()
+
+    let transcriber = Transcriber()
+    let recorder = AudioRecorder()
+    let hud = HUDController()
+    let hotkeys = HotKeyMonitor()
+    private let settingsWindow = SettingsWindowController()
+    private let store = TranscriptStore.shared
+
+    weak var statusBar: StatusBarController?
+
+    private(set) var isRecording = false
+    private(set) var isLocked = false
+    private var pressTime: Date?
+    private var pendingRelease = false
+    private var pendingHeld: TimeInterval = 0
+    private var lastText = ""
+    private var finishing = false
+    private var starting = false
+    private var liveText = ""
+    private var micStalled = false
+    private var recordingStart: Date?
+    private var recordingTimer: Timer?
+
+    private var selfTest = false
+    private var selfTestBuffer: [Float] = []
+    private var selfTestIndex = 0
+    private var selfTestTimer: Timer?
+    private var lastSelfTestPartial = ""
+    private var micSamples = 0
+    private var micPeak: Float = 0
+
+    private let maxRecordingSeconds: TimeInterval = 360
+
+    var hasLastText: Bool { !lastText.isEmpty }
+    var historyItems: [String] { store.history }
+
+    private var journalEnabled: Bool {
+        !selfTest || ProcessInfo.processInfo.environment["SNOOPY_SELFTEST_JOURNAL"] == "1"
+    }
+
+    // MARK: - Setup
+
+    func setup() {
+        lastText = store.history.first ?? ""
+        transcriber.onUpdate = { [weak self] stable, tail in
+            guard let self else { return }
+            self.liveText = stable + tail
+            if self.journalEnabled { self.store.journal(self.liveText) }
+            if self.selfTest {
+                self.hud.showListening(stable: stable, tail: tail)
+                let line = stable + (tail.isEmpty ? "" : " | " + tail)
+                if line != self.lastSelfTestPartial {
+                    self.lastSelfTestPartial = line
+                    print("SNOOPY_SELFTEST_PARTIAL: \(line)")
+                }
+            } else if self.isRecording {
+                self.hud.showListening(stable: stable, tail: tail)
+            }
+        }
+        transcriber.onFinish = { [weak self] text in
+            self?.handleFinish(text)
+        }
+        transcriber.onError = { [weak self] message in
+            self?.hud.showError(message)
+        }
+        recorder.onChunk = { [weak self] chunk in
+            guard let self else { return }
+            if self.selfTest {
+                self.micSamples += chunk.count
+                var peak: Float = 0
+                for s in chunk { let a = abs(s); if a > peak { peak = a } }
+                if peak > self.micPeak { self.micPeak = peak }
+            }
+            self.transcriber.push(chunk)
+        }
+        recorder.onError = { [weak self] message in
+            self?.hud.showError(message)
+        }
+        recorder.onStalled = { [weak self] in
+            guard let self, self.isRecording else { return }
+            self.micStalled = true
+            self.stopRecording()
+        }
+        hotkeys.onPress = { [weak self] in self?.handlePress() }
+        hotkeys.onRelease = { [weak self] held in self?.handleRelease(held: held) }
+        hotkeys.onCancel = { [weak self] in self?.cancel() }
+        hotkeys.start()
+        transcriber.prepare()
+
+        if let recovered = store.recoveredText, !recovered.isEmpty {
+            lastText = recovered
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.7) { [weak self] in
+                self?.hud.showHint("Yakunlanmagan matn tiklandi — Oxirgi matnlarda")
+            }
+        }
+    }
+
+    func showSettings() {
+        settingsWindow.show()
+    }
+
+    // MARK: - Hotkey state machine
+
+    private func handlePress() {
+        if isRecording {
+            // Tap-to-toggle mode: the next press stops recording.
+            stopRecording()
+            return
+        }
+        guard !finishing, !starting else { return }
+        pressTime = Date()
+        pendingRelease = false
+        pendingHeld = 0
+        beginRecording()
+    }
+
+    private func handleRelease(held: TimeInterval) {
+        if starting {
+            pendingRelease = true
+            pendingHeld = held
+            return
+        }
+        evaluateRelease(held: held)
+    }
+
+    private func evaluateRelease(held: TimeInterval? = nil) {
+        guard isRecording, !isLocked else { return }
+        let duration = held ?? Date().timeIntervalSince(pressTime ?? Date())
+        if duration < 0.30 {
+            // Quick tap: stay recording until the next press (hands-free).
+            isLocked = true
+        } else {
+            stopRecording()
+        }
+    }
+
+    private func beginRecording() {
+        starting = true
+        AudioRecorder.requestMicrophone { [weak self] granted in
+            guard let self else { return }
+            self.starting = false
+            guard granted else {
+                self.hud.showHint("Mikrofon ruxsati kerak")
+                TextInserter.openMicrophoneSettings()
+                return
+            }
+            if !TextInserter.isTrusted, !UserDefaults.standard.bool(forKey: "axPrompted") {
+                UserDefaults.standard.set(true, forKey: "axPrompted")
+                TextInserter.requestAccessibility()
+            }
+            let store = SettingsStore.shared
+            self.liveText = ""
+            self.micStalled = false
+            if self.journalEnabled { self.store.clearJournal() }
+            self.transcriber.startSession(language: store.language.rawValue, phrases: store.phraseList)
+            do {
+                try self.recorder.start()
+                self.isRecording = true
+                self.isLocked = false
+                self.recordingStart = Date()
+                self.startRecordingTimer()
+                self.statusBar?.setRecording(true)
+                self.hud.showListening()
+                if self.pendingRelease {
+                    let held = self.pendingHeld
+                    self.pendingRelease = false
+                    self.pendingHeld = 0
+                    self.evaluateRelease(held: held)
+                }
+            } catch {
+                self.pendingRelease = false
+                self.hud.showHint("Mikrofonni ochib boʻlmadi")
+            }
+        }
+    }
+
+    private func stopRecording() {
+        guard isRecording else { return }
+        recorder.stop()
+        isRecording = false
+        isLocked = false
+        pendingRelease = false
+        stopRecordingTimer()
+        statusBar?.setRecording(false)
+        finishing = true
+        if selfTest {
+            print("SNOOPY_MICTEST: samples=\(micSamples) peak=\(micPeak)")
+            fflush(stdout)
+        }
+        hud.showProcessing()
+        transcriber.finish()
+    }
+
+    private func handleFinish(_ text: String) {
+        finishing = false
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        if selfTest {
+            hud.showDone(trimmed)
+            if journalEnabled { store.clearJournal() }
+            print("SNOOPY_SELFTEST_FINAL: \(trimmed)")
+            if ProcessInfo.processInfo.environment["SNOOPY_SELFTEST_PASTE"] == "1", !trimmed.isEmpty {
+                let posted = TextInserter.paste(trimmed)
+                print("SNOOPY_SELFTEST_PASTE: posted=\(posted) trusted=\(TextInserter.isTrusted)")
+            }
+            fflush(stdout)
+            return
+        }
+        liveText = ""
+        store.clearJournal()
+        guard !trimmed.isEmpty else {
+            hud.showHint(micStalled ? "Mikrofon uzildi" : "Hech narsa eshitilmadi")
+            micStalled = false
+            return
+        }
+        micStalled = false
+        lastText = trimmed
+        store.addHistory(trimmed)
+        if TextInserter.paste(trimmed) {
+            hud.showDone(trimmed)
+        } else {
+            hud.showHint("Matn nusxalandi — ⌘V bosing")
+        }
+    }
+
+    private func cancel() {
+        guard isRecording || finishing || selfTest else { return }
+        selfTestTimer?.invalidate()
+        selfTestTimer = nil
+        recorder.stop()
+        isRecording = false
+        isLocked = false
+        pendingRelease = false
+        finishing = false
+        stopRecordingTimer()
+        statusBar?.setRecording(false)
+        transcriber.cancel()
+        let partial = liveText.trimmingCharacters(in: .whitespacesAndNewlines)
+        liveText = ""
+        if journalEnabled {
+            if !partial.isEmpty { store.addHistory(partial) }
+            store.clearJournal()
+        }
+        if !selfTest, journalEnabled, !partial.isEmpty {
+            hud.showHint("Bekor qilindi — matn «Oxirgi matnlar»da")
+        } else {
+            hud.hideNow()
+        }
+    }
+
+    func copyLast() {
+        guard !lastText.isEmpty else { return }
+        TextInserter.copyToClipboard(lastText)
+        hud.showHint("Nusxalandi")
+    }
+
+    func copyHistory(_ text: String) {
+        TextInserter.copyToClipboard(text)
+        hud.showHint("Nusxalandi")
+    }
+
+    // MARK: - Recording timer
+
+    private func startRecordingTimer() {
+        recordingTimer?.invalidate()
+        recordingTimer = Timer.scheduledTimer(withTimeInterval: 0.5, repeats: true) { [weak self] _ in
+            self?.recordingTick()
+        }
+    }
+
+    private func recordingTick() {
+        guard isRecording, let start = recordingStart else { return }
+        let elapsed = Date().timeIntervalSince(start)
+        let minutes = Int(elapsed) / 60
+        let seconds = Int(elapsed) % 60
+        hud.setElapsed(String(format: "%d:%02d", minutes, seconds))
+        if elapsed >= maxRecordingSeconds {
+            // Safety net for a missed key-release: finish and paste instead of recording forever.
+            stopRecording()
+        }
+    }
+
+    private func stopRecordingTimer() {
+        recordingTimer?.invalidate()
+        recordingTimer = nil
+        recordingStart = nil
+        hud.setElapsed(nil)
+    }
+
+    // MARK: - Microphone self test (development only)
+
+    /// Records from the real microphone for N seconds and prints the transcript (no paste).
+    /// Usage: SNOOPY_SELFTEST_RECORD=5 Snoopy.app/Contents/MacOS/Snoopy
+    func runMicTest(seconds: Double) {
+        selfTest = true
+        AudioRecorder.requestMicrophone { [weak self] granted in
+            guard let self else { return }
+            guard granted else {
+                print("SNOOPY_MICTEST: microphone permission denied")
+                fflush(stdout)
+                return
+            }
+            let env = ProcessInfo.processInfo.environment
+            let lang = env["SNOOPY_SELFTEST_LANG"] ?? SettingsStore.shared.language.rawValue
+            self.transcriber.startSession(language: lang, phrases: SettingsStore.shared.phraseList)
+            do {
+                try self.recorder.start()
+                self.isRecording = true
+                self.statusBar?.setRecording(true)
+                self.hud.showListening()
+                print("SNOOPY_MICTEST: recording \(seconds)s")
+                fflush(stdout)
+                DispatchQueue.main.asyncAfter(deadline: .now() + seconds) { [weak self] in
+                    self?.stopRecording()
+                }
+            } catch {
+                print("SNOOPY_MICTEST: start failed: \(error)")
+                fflush(stdout)
+            }
+        }
+    }
+
+    /// Feeds a raw 16 kHz mono float32 file through the real pipeline without microphone or paste.
+    /// Usage: SNOOPY_SELFTEST_AUDIO=/path/file.f32 SNOOPY_SELFTEST_LANG=uz-Latn Snoopy.app/Contents/MacOS/Snoopy
+    /// Optional: SNOOPY_SELFTEST_INTERVAL (default 0.012), SNOOPY_SELFTEST_CHUNK (default 320).
+    func runSelfTest(path: String) {
+        guard let data = try? Data(contentsOf: URL(fileURLWithPath: path)), data.count >= 4 else {
+            hud.showError("Selftest fayli oʻqilmadi")
+            return
+        }
+        let count = data.count / 4
+        var pcm = [Float](repeating: 0, count: count)
+        data.withUnsafeBytes { src in
+            pcm.withUnsafeMutableBytes { dst in dst.copyMemory(from: src) }
+        }
+        selfTest = true
+        selfTestBuffer = pcm
+        selfTestIndex = 0
+        let env = ProcessInfo.processInfo.environment
+        let lang = env["SNOOPY_SELFTEST_LANG"] ?? SettingsStore.shared.language.rawValue
+        let interval = env["SNOOPY_SELFTEST_INTERVAL"].flatMap(Double.init) ?? 0.012
+        let chunk = env["SNOOPY_SELFTEST_CHUNK"].flatMap(Int.init) ?? 320
+        transcriber.startSession(language: lang, phrases: SettingsStore.shared.phraseList)
+        hud.showListening()
+        selfTestTimer = Timer.scheduledTimer(withTimeInterval: interval, repeats: true) { [weak self] timer in
+            guard let self else { timer.invalidate(); return }
+            if self.selfTestIndex >= self.selfTestBuffer.count {
+                timer.invalidate()
+                self.selfTestTimer = nil
+                self.hud.showProcessing()
+                self.transcriber.finish()
+                return
+            }
+            let end = min(self.selfTestIndex + chunk, self.selfTestBuffer.count)
+            self.transcriber.push(Array(self.selfTestBuffer[self.selfTestIndex..<end]))
+            self.selfTestIndex = end
+        }
+    }
+}

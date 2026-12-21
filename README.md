@@ -1,0 +1,155 @@
+# Snoopy
+
+Minimal macOS dictation: bosing, gapiring, matn kursor turgan joyga yoziladi. 100% lokal — ovoz hech qayerga yuborilmaydi.
+
+Dvigatel: [tinyasr](https://github.com/dkaraush/tinyasr) (fork: `mirabbosjurayev17-byte/tinyasr`, commit `27a9038`) — INT4 Zipformer2 + Silero VAD + tinypar, o'zbekcha model **32.6 MiB**.
+
+## Imkoniyatlar
+
+- **Push-to-talk / hands-free**: oʻng `⌥` (yoki Fn) ni ushlab gapiring → qoʻyib yuboring; bir marta bosish (tap) = hands-free, keyingi bosish toʻxtatadi. `Esc` bekor qiladi.
+- **Live matn**: gapirganingizda suzuvchi minimal pill (HUD) matnni va yozuv vaqtini (0:12, 1:45…) koʻrsatadi; tugagach matn faol ilovaga paste qilinadi va clipboard'da ham qoladi (zaxira).
+- **Matn yoʻqolmaydi**: har bir yangilanish `~/Library/Application Support/Snoopy/current.txt` jurnaliga yozib boriladi (≤0.35 s kechikish). Ilova yiqilsa, mikrofon uzilsa yoki yozuv uzilsa — keyingi ishga tushishda matn avtomatik tiklanadi va «Oxirgi matnlar»ga qoʻshiladi. Esc bilan bekor qilinganda ham matn tarixda qoladi. Oxirgi 50 ta matn `history.json` da saqlanadi (menu bar → «Oxirgi matnlar»).
+- **Uzluksizlik**: mikrofon uzilishi/qurilma almashishida audio dvigatel avtomatik qayta ishga tushadi (watchdog); 6 daqiqadan oshsa yozuv xavfsiz yakunlanadi.
+- **Aralash nutq**: default rejim `uz-Latin-Russian` — oʻzbekcha lotin + ruscha soʻzlar kirillcha + inglizcha soʻzlar lotincha, asl holida. Yana: sof oʻzbekcha (lotin), oʻzbekcha (kirill), English.
+- **Orfografiya**: model chiqishidagi turkcha diakritikalar (`ş ç ğ ö ü`) avtomatik oʻzbek lotiniga aylantiriladi: `sh ch gʻ oʻ u`.
+- **Lugʻat**: sozlamalardagi soʻzlar tinyasr context biasing ga uzatiladi (ismlar, atamalar, brendlar).
+- **Minimal UI**: menu bar ikonkasi + bitta ixcham sozlamalar oynasi. Dock'da koʻrinmaydi.
+
+## Talablar
+
+- macOS 15+ (universal: Apple Silicon + Intel)
+- Mikrofon ruxsati (birinchi yozuvda soʻraladi)
+- Accessibility ruxsati (matn paste qilish uchun; boʻlmasa matn clipboard'ga tushadi)
+
+## Build
+
+```bash
+./build.sh              # universal Snoopy.app (arm64 + x86_64) yig'adi
+./build.sh --install    # + /Applications/Snoopy.app ga o'rnatadi
+./build.sh --icon       # ikonkani qayta generatsiya qiladi
+./release.sh 0.1.1 "Oʻzgarishlar tavsifi"   # versiyani ko'tarib GitHub Release chiqaradi
+```
+
+`build.sh` nima qiladi:
+1. `engine/tinyasr` ni `aarch64-apple-darwin` va `x86_64-apple-darwin` uchun yigʻib `lipo` bilan universal `libtinyasr.a` qiladi (`rustup target add x86_64-apple-darwin` kerak)
+2. Modellar yoʻq boʻlsa `scripts/fetch_models.sh` orqali yuklab oladi (`Resources/models/`)
+3. Swift ilovani ikkala arxitektura uchun kompilyatsiya qilib `lipo` bilan birlashtiradi
+4. `~/.loomfree-signing/LoomFree.keychain-db` dagi barqaror self-signed identity bilan imzolaydi (TCC ruxsatlari rebuildlarda saqlanadi; keychain boʻlmasa ad-hoc)
+
+## Tarqatish va yangilanishlar
+
+- **Repo:** https://github.com/mirabbosjurayev17-byte/snoopy (GPL-3.0-or-later, tinyasr litsenziyasi sababli)
+- **Release:** har bir versiya — `v0.1.x` tegi va GitHub Release'dagi `Snoopy.zip` (+ `Snoopy.zip.sha256`) asseti. `Snoopy.zip` nomi doimiy, shuning uchun `releases/latest/download/Snoopy.zip` har doim oxirgi versiyaga ishora qiladi.
+- **Ilova ichidan yangilanish:** menu bar → **«Yangilanishni tekshirish…»** (yoki kuniga bir marta avtomatik). Yangi versiya boʻlsa: «Oʻrnatish» → yuklab oladi → yangi bundle imzosini joriy ilovaning designated requirement'i (oʻsha sertifikat root'i + `com.abbos.snoopy`) bilan tekshiradi → almashtiradi → qayta ochadi. URLSession bilan yuklangan fayl quarantine olmaydi, shuning uchun self-signed yangilanishlar Gatekeeper ogohlantirishisiz oʻrnatiladi.
+- **Yangi versiya chiqarish:** `./release.sh <version> "notes"` — Info.plist versiyasini koʻtaradi, universal build qiladi, `dist/Snoopy.zip` yasaydi, commit+tag+push qiladi va `gh release create` bilan eʼlon qiladi.
+- **Maxfiy kalitlar repo'ga tushmaydi:** `~/.loomfree-signing` faqat lokal; `.gitignore` modellar, build va `dist/` ni chiqarib tashlaydi.
+
+### Doʻstingizga birinchi oʻrnatish
+
+Eng oson yoʻl — Terminal (Gatekeeper ogohlantirishisiz, quarantine qoʻyilmaydi):
+
+```bash
+curl -L https://github.com/mirabbosjurayev17-byte/snoopy/releases/latest/download/Snoopy.zip -o /tmp/Snoopy.zip && rm -rf /Applications/Snoopy.app && ditto -x -k /tmp/Snoopy.zip /Applications && open /Applications/Snoopy.app
+```
+
+Yoki brauzerda `Snoopy.zip` ni yuklab oling → oching → `Snoopy.app` ni Applications'ga tashlang → ikki marta bosing → System Settings → Privacy & Security → **Open Anyway** → keyin Mikrofon va Accessibility ruxsatlarini bering. Keyingi yangilanishlar ilovaning oʻzidan keladi.
+
+tinyasr yangilanishini olish:
+
+```bash
+./scripts/sync_tinyasr.sh   # fork main dan src/include/Cargo.toml/LICENSE ni sinxronlaydi va qayta build qiladi
+```
+
+## Ishlatish
+
+1. `open Snoopy.app` (birinchi ishga tushishda sozlamalar oynasi ochiladi).
+2. Mikrofon va Accessibility ruxsatlarini bering (sozlamalar oynasidagi yashil/orange nuqtalar va «Ochish» tugmasi).
+3. Istalgan matn maydonida kursorni qoʻying.
+4. Oʻng `⌥` ni ushlab turing, gapiring, qoʻyib yuboring — matn shu yerga yoziladi.
+5. Yoki `⌥` ni bir marta bosing (hands-free), gapiring, tugatgach yana bir marta bosing.
+
+Fn tugmasini tanlasangiz: System Settings → Keyboard → «Press 🌐 key to» → **Do Nothing** qilib qoʻyish **shart** (aks holda Globe tugmasi emoji oynasini ochadi, fokusni oladi va matn paste boʻlmaydi). Sozlamalarda bu holat haqida ogohlantirish chiqadi. Ishonchli variant — Oʻng `⌥` (default).
+
+### Ruxsatlarni tiklash
+
+```bash
+tccutil reset Microphone com.abbos.snoopy
+tccutil reset Accessibility com.abbos.snoopy
+```
+
+## Sozlamalar
+
+- **Klaviatura**: Oʻng ⌥ (default) yoki Fn (🌐)
+- **Til**: Aralash (oʻzbek + rus + ingliz) [default] / Oʻzbekcha (lotin) / Oʻzbekcha (kirill) / English
+- **Lugʻat**: vergul bilan ajratilgan soʻzlar (masalan: `Odoo, Shodlik, Toshkent`)
+
+## Arxitektura
+
+```
+Snoopy/
+├── build.sh                    # universal Rust + Swift + bundle + codesign
+├── release.sh                  # versiya + zip + git tag + GitHub Release
+├── scripts/
+│   ├── fetch_models.sh         # uz.tzf, silero_vad.onnx, tinypar.tpar
+│   └── sync_tinyasr.sh         # tinyasr fork bilan sinxronlash
+├── engine/tinyasr/             # vendored tinyasr (GPL-3.0-or-later, 27a9038)
+├── Resources/
+│   ├── Info.plist              # com.abbos.snoopy, LSUIElement, mic izohi
+│   ├── AppIcon.icns
+│   └── models/                 # (gitignored) uz.tzf 39 MB + vad 2.2 MB + tinypar 0.8 MB
+├── Sources/
+│   ├── App.swift               # @main, AppDelegate
+│   ├── AppState.swift          # hotkey state machine, recording → transcribe → paste
+│   ├── AudioRecorder.swift     # AVAudioEngine → AVAudioConverter → 16 kHz mono f32
+│   ├── Transcriber.swift       # tinyasr C API (session, JSON events, tinypar)
+│   ├── TextNormalizer.swift    # ş→sh, ç→ch, ğ→gʻ, ö→oʻ, ü→u
+│   ├── TextInserter.swift      # clipboard + Cmd+V (CGEvent), clipboard restore
+│   ├── HotKeyMonitor.swift     # global flagsChanged monitor (⌥ / Fn) + Esc
+│   ├── HUD.swift               # suzuvchi minimal pill (AppKit NSPanel + SwiftUI)
+│   ├── StatusBar.swift         # menu bar ikonkasi va menyu
+│   └── SettingsView.swift      # minimal SwiftUI sozlamalar oynasi
+└── tools/
+    ├── make_icon.swift         # AppIcon.icns generatori
+    ├── keytest.swift           # hotkey sinovi uchun yordamchi (dev)
+    └── langtest.swift          # tinyasr til rejimlari sinovi (dev)
+```
+
+Engine sozlamalari: `beam = 4`, `threads = 4` (M1 Pro'da eng tez), `tinypar` yoqilgan, til session boshida sozlanadi.
+
+### Oʻlchovlar (M1 Pro 10 yadro, 12 ta Common Voice oʻzbek namunasi, 72.5 s audio)
+
+| Rejim | Threads | Tezlik |
+|---|---|---|
+| File (full-context, beam 4) | 1 | 36.5× realtime |
+| | 2 | 54.4× |
+| | 4 | **64.7×** |
+| | 8 | 51.4× |
+| Live Session (beam 4) | 4 | 5.4–7.3× realtime |
+
+Model yuklanishi ~0.12 s, RSS ~158 MiB. Aniqlik: 11/12 namunada yaxshi (CER 3.9%, WER ~12.7%); 1/12 namunada model xato qildi (ehtimoliy sabab: namuna sifati/nutq).
+
+### Til rejimlari (tekshirilgan)
+
+| Nutq | `uz-Latn` | `uz-Latin-Russian` | `uz-Cyrl` | `en` |
+|---|---|---|---|---|
+| Ruscha | lotin transliteratsiya | **kirill ruscha** | kirill | xato |
+| Inglizcha | yaxshi | yaxshi | yaxshi | **aniq** |
+| Oʻzbekcha | yaxshi | yaxshi | — | — |
+
+## Dev selftest
+
+```bash
+# 16 kHz mono f32 faylni engine orqali o'tkazish (mikrofon/paste kerak emas)
+SNOOPY_SELFTEST_AUDIO=/path/sample.f32 SNOOPY_SELFTEST_LANG=uz-Latn \
+  ./Snoopy.app/Contents/MacOS/Snoopy
+
+# + paste ni tekshirish (Accessibility kerak)
+SNOOPY_SELFTEST_AUDIO=... SNOOPY_SELFTEST_PASTE=1 ./Snoopy.app/Contents/MacOS/Snoopy
+
+# Real mikrofon bilan N soniya yozish
+SNOOPY_SELFTEST_RECORD=5 ./Snoopy.app/Contents/MacOS/Snoopy
+```
+
+## Litsenziya
+
+Snoopy `engine/tinyasr` (GPL-3.0-or-later) ni ishlatadi; tarqatilsa, manba kod ham GPL-3.0-or-later ostida ochiq boʻlishi kerak.
