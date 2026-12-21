@@ -6,10 +6,18 @@ import Security
 /// Downloads `Snoopy.zip`, verifies that the new bundle is signed by the same certificate as the
 /// running app, swaps the bundle and relaunches. Downloads made with URLSession are not
 /// quarantined by Gatekeeper, so self-signed updates install without any system warnings.
+///
+/// - Automatic check (launch + every 30 min while running, at most once per 6 hours):
+///   silently installs a newer version and shows a short HUD hint before relaunching.
+/// - Manual check (menu bar → «Yangilanishni tekshirish…»): shows dialogs.
 final class UpdateChecker {
     static let shared = UpdateChecker()
     static let repo = "mirabbosjurayev17-byte/snoopy"
     private let lastCheckKey = "lastUpdateCheck"
+    private let checkInterval: TimeInterval = 6 * 3600
+    private let timerInterval: TimeInterval = 30 * 60
+    private var periodicTimer: Timer?
+    private var autoScheduled = false
 
     typealias Release = ReleaseInfo
 
@@ -19,11 +27,28 @@ final class UpdateChecker {
 
     // MARK: - Check
 
+    /// Starts periodic checks: once on launch (after 4 s) and then every 30 minutes,
+    /// as long as the last successful check is at least 6 hours old.
+    func startPeriodicChecks() {
+        checkAutomaticallyIfDue()
+        periodicTimer?.invalidate()
+        let timer = Timer(timeInterval: timerInterval, repeats: true) { [weak self] _ in
+            self?.checkAutomaticallyIfDue()
+        }
+        RunLoop.main.add(timer, forMode: .common)
+        periodicTimer = timer
+    }
+
     func checkAutomaticallyIfDue() {
         let last = UserDefaults.standard.double(forKey: lastCheckKey)
-        if Date().timeIntervalSince1970 - last < 24 * 3600 { return }
+        if Date().timeIntervalSince1970 - last < checkInterval { return }
+        if AppState.shared.isRecording || autoScheduled { return }
+        autoScheduled = true
         DispatchQueue.main.asyncAfter(deadline: .now() + 4.0) { [weak self] in
-            self?.check(manual: false)
+            guard let self else { return }
+            self.autoScheduled = false
+            if AppState.shared.isRecording { return }
+            self.check(manual: false)
         }
     }
 
@@ -46,7 +71,11 @@ final class UpdateChecker {
             let newer = ReleaseInfo.isVersion(release.version, newerThan: self.currentVersion)
             DispatchQueue.main.async {
                 if newer {
-                    self.offerUpdate(release)
+                    if manual {
+                        self.offerUpdate(release)
+                    } else {
+                        self.install(release, silent: true)
+                    }
                 } else if manual {
                     Self.showMessage(title: "Snoopy yangilangan", text: "Hozirgi versiya: \(self.currentVersion). Yangiroq versiya yoʻq.")
                 }
@@ -81,7 +110,7 @@ final class UpdateChecker {
         alert.addButton(withTitle: "GitHub'da ochish")
         let response = alert.runModal()
         if response == .alertFirstButtonReturn {
-            install(release)
+            install(release, silent: false)
         } else if response == .alertThirdButtonReturn {
             NSWorkspace.shared.open(release.htmlURL)
         }
@@ -89,23 +118,45 @@ final class UpdateChecker {
 
     // MARK: - Install
 
-    func install(_ release: Release) {
-        AppState.shared.hud.showHint("Yuklanmoqda…")
+    func install(_ release: Release, silent: Bool = false) {
+        if silent {
+            print("SNOOPY_UPDATE: auto installing \(release.version)")
+            fflush(stdout)
+        }
+        AppState.shared.hud.showHint(silent ? "Yangilanish yuklanmoqda…" : "Yuklanmoqda…")
         var request = URLRequest(url: release.zipURL)
         request.setValue("Snoopy/\(currentVersion) (macOS)", forHTTPHeaderField: "User-Agent")
         request.timeoutInterval = 120
         URLSession.shared.downloadTask(with: request) { [weak self] tmp, _, error in
             guard let self else { return }
             guard let tmp, error == nil else {
-                DispatchQueue.main.async { self.fail("Yuklab boʻlmadi. Internet aloqasini tekshiring.") }
+                DispatchQueue.main.async {
+                    if silent {
+                        AppState.shared.hud.hideNow()
+                        print("SNOOPY_UPDATE: download failed")
+                        fflush(stdout)
+                    } else {
+                        self.fail("Yuklab boʻlmadi. Internet aloqasini tekshiring.")
+                    }
+                }
                 return
             }
             DispatchQueue.global(qos: .userInitiated).async {
                 do {
                     let staged = try Self.prepareUpdate(zipURL: tmp)
-                    DispatchQueue.main.async { self.applyUpdate(staged: staged) }
+                    print("SNOOPY_UPDATE: verified \(staged.path)")
+                    fflush(stdout)
+                    DispatchQueue.main.async { self.applyUpdate(staged: staged, silent: silent) }
                 } catch {
-                    DispatchQueue.main.async { self.fail("Yangilanishni tekshirib boʻlmadi: \(error.localizedDescription)") }
+                    DispatchQueue.main.async {
+                        if silent {
+                            AppState.shared.hud.hideNow()
+                            print("SNOOPY_UPDATE: prepare failed: \(error.localizedDescription)")
+                            fflush(stdout)
+                        } else {
+                            self.fail("Yangilanishni tekshirib boʻlmadi: \(error.localizedDescription)")
+                        }
+                    }
                 }
             }
         }.resume()
@@ -162,7 +213,14 @@ final class UpdateChecker {
         return appURL
     }
 
-    private func applyUpdate(staged: URL) {
+    private func applyUpdate(staged: URL, silent: Bool = false) {
+        // Never swap the bundle while the user is dictating; retry in a couple of seconds.
+        if AppState.shared.isRecording {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 2.0) { [weak self] in
+                self?.applyUpdate(staged: staged, silent: silent)
+            }
+            return
+        }
         let target = Bundle.main.bundleURL
         let parent = target.deletingLastPathComponent()
         let tempStaged = parent.appendingPathComponent(".SnoopyUpdate-\(UUID().uuidString).app")
@@ -178,8 +236,10 @@ final class UpdateChecker {
             }
             try? FileManager.default.removeItem(at: backup)
             try? FileManager.default.removeItem(at: staged.deletingLastPathComponent())
+            print("SNOOPY_UPDATE: installed")
+            fflush(stdout)
             AppState.shared.hud.showHint("Yangilanish oʻrnatildi — qayta ochilmoqda…")
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.9) {
+            DispatchQueue.main.asyncAfter(deadline: .now() + (silent ? 1.3 : 0.9)) {
                 let open = Process()
                 open.executableURL = URL(fileURLWithPath: "/usr/bin/open")
                 open.arguments = ["-n", target.path]
@@ -188,7 +248,12 @@ final class UpdateChecker {
             }
         } catch {
             try? FileManager.default.removeItem(at: tempStaged)
-            fail("Ilovani almashtirib boʻlmadi: \(error.localizedDescription)")
+            if silent {
+                print("SNOOPY_UPDATE: replace failed: \(error.localizedDescription)")
+                fflush(stdout)
+            } else {
+                fail("Ilovani almashtirib boʻlmadi: \(error.localizedDescription)")
+            }
         }
     }
 
@@ -213,26 +278,7 @@ final class UpdateChecker {
             print("SNOOPY_UPDATE: current=\(self.currentVersion) latest=\(release.version) newer=\(newer) zip=\(release.zipURL.lastPathComponent)")
             fflush(stdout)
             guard auto, newer else { return }
-            var download = URLRequest(url: release.zipURL)
-            download.setValue("Snoopy/\(self.currentVersion) (macOS)", forHTTPHeaderField: "User-Agent")
-            URLSession.shared.downloadTask(with: download) { tmp, _, _ in
-                guard let tmp else {
-                    print("SNOOPY_UPDATE: download failed")
-                    fflush(stdout)
-                    return
-                }
-                DispatchQueue.global(qos: .userInitiated).async {
-                    do {
-                        let staged = try Self.prepareUpdate(zipURL: tmp)
-                        print("SNOOPY_UPDATE: verified \(staged.path)")
-                        fflush(stdout)
-                        DispatchQueue.main.async { self.applyUpdate(staged: staged) }
-                    } catch {
-                        print("SNOOPY_UPDATE: prepare failed: \(error.localizedDescription)")
-                        fflush(stdout)
-                    }
-                }
-            }.resume()
+            DispatchQueue.main.async { self.install(release, silent: true) }
         }.resume()
     }
 }

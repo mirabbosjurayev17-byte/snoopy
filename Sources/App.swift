@@ -49,7 +49,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 AppState.shared.showSettings()
             }
         } else {
-            UpdateChecker.shared.checkAutomaticallyIfDue()
+            UpdateChecker.shared.startPeriodicChecks()
         }
     }
 

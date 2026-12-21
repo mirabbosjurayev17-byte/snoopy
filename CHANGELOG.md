@@ -1,5 +1,11 @@
 # Snoopy changelog
 
+## 0.2.1 — 2026-12-22
+
+- **Silent auto-update**: avtomatik tekshiruvda yangi versiya topilsa dialog chiqarmasdan jimgina yuklab oladi, imzoni tekshiradi, almashtiradi va qayta ochadi (HUD: «Yangilanish yuklanmoqda…» → «Yangilanish oʻrnatildi — qayta ochilmoqda…»). Qoʻlda «Yangilanishni tekshirish…» dialogli qoladi.
+- **Periodik tekshiruv**: ilova ochiq turganda har 30 daqiqada due-check; oxirgi tekshiruvdan 6 soat oʻtgach yangilanadi (avval: faqat ishga tushganda, 24 soatda bir marta).
+- Yozuv paytida avtomatik tekshiruv/update kechiktiriladi (gap boʻlinmaydi).
+
 ## 0.2.0 — 2026-12-22
 
 - **Lugʻat almashtirishlari**: `notoʻgʻri = toʻgʻri` qoidalari (masalan `odov = Odoo`, `snupi = Snoopy`) — butun soʻz, registrga sezgir emas, koʻp soʻzli qoidalar, `→`/`->` ajratgichlar
