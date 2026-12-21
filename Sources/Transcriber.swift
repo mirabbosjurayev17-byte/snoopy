@@ -4,7 +4,7 @@ private func snoopyMonotonicClock() -> Double {
     Double(DispatchTime.now().uptimeNanoseconds) / 1_000_000_000.0
 }
 
-/// Thin Swift wrapper around the tinyasr C API.
+/// Thin Swift wrapper around the tinyasr + tinylid C APIs.
 /// All engine calls run on one serial queue; UI callbacks are delivered on the main thread.
 final class Transcriber {
     struct Word {
@@ -15,14 +15,40 @@ final class Transcriber {
     var onUpdate: ((_ stable: String, _ tail: String) -> Void)?
     var onFinish: ((String) -> Void)?
     var onError: ((String) -> Void)?
+    var onLanguage: ((String) -> Void)?
 
     private let queue = DispatchQueue(label: "com.abbos.snoopy.engine", qos: .userInteractive)
     private var models: OpaquePointer?
     private var session: OpaquePointer?
+    private var lidModel: OpaquePointer?
+    private var lidLangCount = 0
+    private var lidUz = -1
+    private var lidRu = -1
+    private var lidEn = -1
+
     private var committed: [Word] = []
     private var open: [Word] = []
     private var tail: [Word] = []
     private var sessionActive = false
+    private var phrases: [String] = []
+    private var rules: [ReplacementRule] = []
+    private var beam: UInt32 = 4
+    private var lastStable: String?
+    private var lastTail: String?
+
+    // Auto language detection (tinylid)
+    private var autoMode = false
+    private var currentLang = "uz-Latin-Russian"
+    private var autoBuffer: [Float] = []
+    private var samplesSinceDetect = 0
+    private var candidateLang: String?
+    private var candidateCount = 0
+    private var pendingLang: String?
+    private var commitSincePush = false
+    private let autoWindow = 80000          // last 5 s of audio
+    private let autoDetectInterval = 16000  // run tinylid every 1.0 s of new audio
+    private let autoMinSpeech = 14400       // need >= 0.9 s of speech
+
     private let threads: UInt32 = 4
 
     // MARK: - Model loading
@@ -69,14 +95,14 @@ final class Transcriber {
                 deliverError("Model yuklanmadi: \(String(cString: err))")
                 return false
             }
-            if let paraURL = Optional(dir.appendingPathComponent("tinypar.tpar")),
-               let para = try? Data(contentsOf: paraURL), !para.isEmpty {
+            if let para = try? Data(contentsOf: dir.appendingPathComponent("tinypar.tpar")), !para.isEmpty {
                 _ = para.withUnsafeBytes { ptr in
                     tinyasr_set_para(m, ptr.bindMemory(to: UInt8.self).baseAddress, para.count, &err, err.count)
                 }
             }
             tinyasr_set_threads(m, threads)
             models = m
+            loadLidIfAvailable(dir: dir, vad: vad)
             return true
         } catch {
             deliverError("Model fayllarini oʻqib boʻlmadi: \(error.localizedDescription)")
@@ -84,28 +110,68 @@ final class Transcriber {
         }
     }
 
+    private func loadLidIfAvailable(dir: URL, vad: Data) {
+        guard lidModel == nil,
+              let lidData = try? Data(contentsOf: dir.appendingPathComponent("tinylid.bin")),
+              !lidData.isEmpty else { return }
+        let lid: OpaquePointer? = lidData.withUnsafeBytes { ptr in
+            tinylid_load(ptr.bindMemory(to: UInt8.self).baseAddress, lidData.count)
+        }
+        guard let lid else { return }
+        _ = vad.withUnsafeBytes { ptr in
+            tinylid_set_vad(lid, ptr.bindMemory(to: UInt8.self).baseAddress, vad.count)
+        }
+        tinylid_set_threads(lid, 2)
+        lidModel = lid
+        lidLangCount = Int(tinylid_num_languages(lid))
+        for i in 0..<lidLangCount {
+            guard let p = tinylid_language(lid, UInt32(i)) else { continue }
+            switch String(cString: p) {
+            case "uz": lidUz = i
+            case "ru": lidRu = i
+            case "en": lidEn = i
+            default: break
+            }
+        }
+    }
+
     // MARK: - Session
 
-    func startSession(language: String, phrases: [String]) {
+    func startSession(language: String, phrases: [String], replacements: String, beam: UInt32) {
         queue.async { [weak self] in
             guard let self, self.loadModelsIfNeeded(), let models = self.models else { return }
             self.freeSessionLocked()
             self.committed = []
             self.open = []
             self.tail = []
-            guard let s = tinyasr_session_new(models, language, nil, snoopyMonotonicClock, 4, 0) else {
-                self.deliverError("Sessiya boshlanmadi")
-                return
-            }
-            if !phrases.isEmpty {
-                let title = phrases.joined(separator: ", ")
-                title.withCString { ptr in
-                    tinyasr_session_set_context(s, ptr, nil, nil, 0)
-                }
-            }
-            self.session = s
-            self.sessionActive = true
+            self.lastStable = nil
+            self.lastTail = nil
+            self.phrases = phrases
+            self.rules = DictionaryRules.parse(replacements)
+            self.beam = beam == 0 ? 4 : beam
+            self.autoMode = (language == LanguageMode.auto.rawValue)
+            self.resetAutoLocked()
+            self.currentLang = self.autoMode ? "uz-Latin-Russian" : language
+            self.createSessionLocked(lang: self.currentLang)
+            self.deliverLanguage(self.currentLang)
+            _ = models
         }
+    }
+
+    private func createSessionLocked(lang: String) {
+        guard let models else { return }
+        guard let s = tinyasr_session_new(models, lang, lang, snoopyMonotonicClock, beam, 0) else {
+            deliverError("Sessiya boshlanmadi")
+            return
+        }
+        if !phrases.isEmpty {
+            let title = phrases.joined(separator: ", ")
+            title.withCString { ptr in
+                tinyasr_session_set_context(s, ptr, nil, nil, 0)
+            }
+        }
+        session = s
+        sessionActive = true
     }
 
     func push(_ pcm: [Float]) {
@@ -115,7 +181,18 @@ final class Transcriber {
             let json: UnsafePointer<CChar>? = pcm.withUnsafeBufferPointer { ptr in
                 tinyasr_session_push(s, ptr.baseAddress, ptr.count)
             }
-            self.handleEvents(json, finished: false)
+            self.handleEventsLocked(json, finished: false)
+            if self.autoMode {
+                // Switch language only at a finished sentence, so a sentence is never split between models.
+                if self.commitSincePush {
+                    self.commitSincePush = false
+                    if let target = self.pendingLang, target != self.currentLang {
+                        self.pendingLang = nil
+                        self.switchLanguageLocked(to: target)
+                    }
+                }
+                if self.session != nil { self.autoDetectLocked(pcm) }
+            }
         }
     }
 
@@ -123,10 +200,13 @@ final class Transcriber {
         queue.async { [weak self] in
             guard let self, let s = self.session, self.sessionActive else { return }
             let json = tinyasr_session_finish(s)
-            self.handleEvents(json, finished: true)
-            let final = self.joined(self.committed).trimmingCharacters(in: .whitespacesAndNewlines)
-            let fallback = self.joined(self.committed + self.open + self.tail).trimmingCharacters(in: .whitespacesAndNewlines)
+            self.handleEventsLocked(json, finished: true)
+            let final = DictionaryRules.apply(self.rules, to: self.joined(self.committed))
+                .trimmingCharacters(in: .whitespacesAndNewlines)
+            let fallback = DictionaryRules.apply(self.rules, to: self.joined(self.committed + self.open + self.tail))
+                .trimmingCharacters(in: .whitespacesAndNewlines)
             self.freeSessionLocked()
+            self.resetAutoLocked()
             let text = final.isEmpty ? fallback : final
             DispatchQueue.main.async { self.onFinish?(text) }
         }
@@ -139,6 +219,9 @@ final class Transcriber {
             self.committed = []
             self.open = []
             self.tail = []
+            self.lastStable = nil
+            self.lastTail = nil
+            self.resetAutoLocked()
         }
     }
 
@@ -148,9 +231,96 @@ final class Transcriber {
         sessionActive = false
     }
 
+    private func resetAutoLocked() {
+        autoBuffer = []
+        samplesSinceDetect = 0
+        candidateLang = nil
+        candidateCount = 0
+        pendingLang = nil
+        commitSincePush = false
+    }
+
+    // MARK: - Auto language detection (tinylid)
+
+    private func autoDetectLocked(_ pcm: [Float]) {
+        autoBuffer.append(contentsOf: pcm)
+        if autoBuffer.count > autoWindow {
+            autoBuffer.removeFirst(autoBuffer.count - autoWindow)
+        }
+        samplesSinceDetect += pcm.count
+        guard samplesSinceDetect >= autoDetectInterval else { return }
+        samplesSinceDetect = 0
+        guard let lid = lidModel, lidUz >= 0, lidRu >= 0, lidEn >= 0 else { return }
+        let n = autoBuffer.count
+        guard n >= autoMinSpeech else { return }
+
+        var speech = [Float](repeating: 0, count: n)
+        let speechCount: Int = autoBuffer.withUnsafeBufferPointer { src in
+            speech.withUnsafeMutableBufferPointer { dst in
+                Int(tinylid_speech(lid, src.baseAddress, n, dst.baseAddress))
+            }
+        }
+        guard speechCount >= autoMinSpeech else { return }
+
+        var probs = [Float](repeating: 0, count: lidLangCount)
+        let rc: Int32 = speech.withUnsafeBufferPointer { sp in
+            probs.withUnsafeMutableBufferPointer { pp in
+                tinylid_predict(lid, sp.baseAddress, speechCount, 16000, 0, pp.baseAddress)
+            }
+        }
+        guard rc == 0 else { return }
+
+        let total = probs[lidUz] + probs[lidRu] + probs[lidEn]
+        guard total > 0.25 else { return }
+        let pUzRu = (probs[lidUz] + probs[lidRu]) / total
+        let pEn = probs[lidEn] / total
+
+        let target: String
+        if pEn >= 0.72 && pEn > pUzRu {
+            target = "en"
+        } else if pUzRu >= 0.72 && pUzRu > pEn {
+            target = "uz-Latin-Russian"
+        } else {
+            return
+        }
+        if target == currentLang {
+            candidateLang = nil
+            candidateCount = 0
+            pendingLang = nil
+            return
+        }
+        if target == candidateLang {
+            candidateCount += 1
+        } else {
+            candidateLang = target
+            candidateCount = 1
+        }
+        if candidateCount >= 2 {
+            pendingLang = target
+        }
+    }
+
+    private func switchLanguageLocked(to target: String) {
+        guard let s = session else { return }
+        let json = tinyasr_session_finish(s)
+        handleEventsLocked(json, finished: false)
+        tinyasr_session_free(s)
+        session = nil
+        sessionActive = false
+        currentLang = target
+        candidateLang = nil
+        candidateCount = 0
+        pendingLang = nil
+        commitSincePush = false
+        autoBuffer = []
+        samplesSinceDetect = 0
+        createSessionLocked(lang: target)
+        deliverLanguage(target)
+    }
+
     // MARK: - Events
 
-    private func handleEvents(_ json: UnsafePointer<CChar>?, finished: Bool) {
+    private func handleEventsLocked(_ json: UnsafePointer<CChar>?, finished: Bool) {
         guard let json else { return }
         let str = String(cString: json)
         guard let data = str.data(using: .utf8),
@@ -172,6 +342,7 @@ final class Transcriber {
                 committed.append(contentsOf: parseWords(event["words"]))
                 open = []
                 tail = []
+                commitSincePush = true
             case "replace":
                 committed = parseWords(event["words"])
                 open = []
@@ -179,14 +350,23 @@ final class Transcriber {
             case "partial":
                 open = parseWords(event["open"])
                 tail = parseWords(event["tail"])
+            case "language":
+                if let lang = event["lang"] as? String, lang != currentLang {
+                    currentLang = lang
+                    deliverLanguage(lang)
+                }
             default:
                 break
             }
         }
 
-        let stable = joined(committed + open)
-        let tailText = joined(tail, leadingSpace: !stable.isEmpty && !tail.isEmpty)
-        DispatchQueue.main.async { self.onUpdate?(stable, tailText) }
+        let stable = DictionaryRules.apply(rules, to: joined(committed + open))
+        let tailText = DictionaryRules.apply(rules, to: joined(tail, leadingSpace: !stable.isEmpty && !tail.isEmpty))
+        if stable != lastStable || tailText != lastTail {
+            lastStable = stable
+            lastTail = tailText
+            DispatchQueue.main.async { [weak self] in self?.onUpdate?(stable, tailText) }
+        }
     }
 
     private func parseWords(_ value: Any?) -> [Word] {
@@ -211,6 +391,10 @@ final class Transcriber {
             out += text
         }
         return out
+    }
+
+    private func deliverLanguage(_ lang: String) {
+        DispatchQueue.main.async { [weak self] in self?.onLanguage?(lang) }
     }
 
     private func deliverError(_ message: String) {

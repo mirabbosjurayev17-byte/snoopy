@@ -4,6 +4,8 @@ import Foundation
 final class StatusBarController: NSObject, NSMenuDelegate {
     private let statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
     private let menu = NSMenu()
+    private var recording = false
+    private var secureInput = false
 
     func setup() {
         if let button = statusItem.button {
@@ -15,8 +17,27 @@ final class StatusBarController: NSObject, NSMenuDelegate {
         statusItem.menu = menu
     }
 
-    func setRecording(_ recording: Bool) {
-        statusItem.button?.image = symbol(recording ? "mic.fill" : "waveform")
+    func setRecording(_ value: Bool) {
+        recording = value
+        refreshIcon()
+    }
+
+    func setSecureInput(_ value: Bool) {
+        secureInput = value
+        refreshIcon()
+        statusItem.button?.toolTip = value ? "Snoopy — xavfsiz matn maydoni faol" : "Snoopy"
+    }
+
+    private func refreshIcon() {
+        let name: String
+        if recording {
+            name = "mic.fill"
+        } else if secureInput {
+            name = "lock.fill"
+        } else {
+            name = "waveform"
+        }
+        statusItem.button?.image = symbol(name)
     }
 
     private func symbol(_ name: String) -> NSImage? {
@@ -41,9 +62,15 @@ final class StatusBarController: NSObject, NSMenuDelegate {
         settings.target = self
         menu.addItem(settings)
 
+        let history = NSMenuItem(title: "Tarix…", action: #selector(openHistory), keyEquivalent: "")
+        history.target = self
+        menu.addItem(history)
+
         let updates = NSMenuItem(title: "Yangilanishni tekshirish…", action: #selector(checkUpdates), keyEquivalent: "")
         updates.target = self
         menu.addItem(updates)
+
+        menu.addItem(.separator())
 
         let hotkeyItem = NSMenuItem(title: "Klaviatura", action: nil, keyEquivalent: "")
         let hotkeyMenu = NSMenu()
@@ -76,22 +103,6 @@ final class StatusBarController: NSObject, NSMenuDelegate {
         copyItem.isEnabled = AppState.shared.hasLastText
         menu.addItem(copyItem)
 
-        let items = AppState.shared.historyItems
-        if items.count > 1 {
-            let historyItem = NSMenuItem(title: "Oxirgi matnlar", action: nil, keyEquivalent: "")
-            let historyMenu = NSMenu()
-            for text in items.prefix(8) {
-                let single = text.replacingOccurrences(of: "\n", with: " ")
-                let short = single.count > 44 ? String(single.prefix(44)) + "…" : single
-                let item = NSMenuItem(title: short, action: #selector(copyHistory(_:)), keyEquivalent: "")
-                item.target = self
-                item.representedObject = text
-                historyMenu.addItem(item)
-            }
-            historyItem.submenu = historyMenu
-            menu.addItem(historyItem)
-        }
-
         menu.addItem(.separator())
 
         let quit = NSMenuItem(title: "Chiqish", action: #selector(quit), keyEquivalent: "q")
@@ -101,6 +112,10 @@ final class StatusBarController: NSObject, NSMenuDelegate {
 
     @objc private func openSettings() {
         AppState.shared.showSettings()
+    }
+
+    @objc private func openHistory() {
+        AppState.shared.showHistory()
     }
 
     @objc private func checkUpdates() {
@@ -121,12 +136,6 @@ final class StatusBarController: NSObject, NSMenuDelegate {
 
     @objc private func copyLast() {
         AppState.shared.copyLast()
-    }
-
-    @objc private func copyHistory(_ sender: NSMenuItem) {
-        if let text = sender.representedObject as? String {
-            AppState.shared.copyHistory(text)
-        }
     }
 
     @objc private func quit() {

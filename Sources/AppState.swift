@@ -1,4 +1,5 @@
 import AppKit
+import Carbon
 import Foundation
 
 final class AppState {
@@ -25,6 +26,10 @@ final class AppState {
     private var micStalled = false
     private var recordingStart: Date?
     private var recordingTimer: Timer?
+
+    private var secureTimer: Timer?
+    private var secureActive = false
+    private var secureAbort = false
 
     private var selfTest = false
     private var selfTestBuffer: [Float] = []
@@ -68,6 +73,14 @@ final class AppState {
         transcriber.onError = { [weak self] message in
             self?.hud.showError(message)
         }
+        transcriber.onLanguage = { [weak self] lang in
+            guard let self else { return }
+            if self.selfTest {
+                print("SNOOPY_SELFTEST_LANG: \(lang)")
+                fflush(stdout)
+            }
+            self.hud.setLanguageBadge(Self.badge(for: lang))
+        }
         recorder.onChunk = { [weak self] chunk in
             guard let self else { return }
             if self.selfTest {
@@ -91,17 +104,54 @@ final class AppState {
         hotkeys.onCancel = { [weak self] in self?.cancel() }
         hotkeys.start()
         transcriber.prepare()
+        startSecureInputMonitor()
 
         if let recovered = store.recoveredText, !recovered.isEmpty {
             lastText = recovered
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.7) { [weak self] in
-                self?.hud.showHint("Yakunlanmagan matn tiklandi — Oxirgi matnlarda")
+                self?.hud.showHint("Yakunlanmagan matn tiklandi — Tarixda")
             }
         }
     }
 
     func showSettings() {
-        settingsWindow.show()
+        settingsWindow.show(tab: .settings)
+    }
+
+    func showHistory() {
+        settingsWindow.show(tab: .history)
+    }
+
+    private static func badge(for lang: String) -> String {
+        switch lang {
+        case "en": return "EN"
+        case "uz-Latin-Russian": return "UZ/RU"
+        case "uz-Latn": return "UZ"
+        case "uz-Cyrl": return "UZ-CYR"
+        default: return lang.uppercased()
+        }
+    }
+
+    // MARK: - Secure input (password fields)
+
+    private func startSecureInputMonitor() {
+        secureTimer?.invalidate()
+        secureTimer = Timer.scheduledTimer(withTimeInterval: 1.2, repeats: true) { [weak self] _ in
+            self?.checkSecureInput()
+        }
+    }
+
+    private func checkSecureInput() {
+        let active = IsSecureEventInputEnabled()
+        guard active != secureActive else { return }
+        secureActive = active
+        if active && isRecording {
+            secureAbort = true
+            stopRecording()
+        } else if active && !selfTest {
+            hud.showHint("Xavfsiz matn maydoni faol — hotkey ishlamaydi")
+        }
+        statusBar?.setSecureInput(active)
     }
 
     // MARK: - Hotkey state machine
@@ -156,8 +206,14 @@ final class AppState {
             let store = SettingsStore.shared
             self.liveText = ""
             self.micStalled = false
+            self.secureAbort = false
             if self.journalEnabled { self.store.clearJournal() }
-            self.transcriber.startSession(language: store.language.rawValue, phrases: store.phraseList)
+            self.transcriber.startSession(
+                language: store.language.rawValue,
+                phrases: store.phraseList,
+                replacements: store.replacements,
+                beam: store.fastMode ? 1 : 4
+            )
             do {
                 try self.recorder.start()
                 self.isRecording = true
@@ -166,6 +222,7 @@ final class AppState {
                 self.startRecordingTimer()
                 self.statusBar?.setRecording(true)
                 self.hud.showListening()
+                SoundPlayer.shared.playStart()
                 if self.pendingRelease {
                     let held = self.pendingHeld
                     self.pendingRelease = false
@@ -188,6 +245,8 @@ final class AppState {
         stopRecordingTimer()
         statusBar?.setRecording(false)
         finishing = true
+        if IsSecureEventInputEnabled() { secureAbort = true }
+        SoundPlayer.shared.playStop()
         if selfTest {
             print("SNOOPY_MICTEST: samples=\(micSamples) peak=\(micPeak)")
             fflush(stdout)
@@ -204,8 +263,10 @@ final class AppState {
             if journalEnabled { store.clearJournal() }
             print("SNOOPY_SELFTEST_FINAL: \(trimmed)")
             if ProcessInfo.processInfo.environment["SNOOPY_SELFTEST_PASTE"] == "1", !trimmed.isEmpty {
-                let posted = TextInserter.paste(trimmed)
-                print("SNOOPY_SELFTEST_PASTE: posted=\(posted) trusted=\(TextInserter.isTrusted)")
+                TextInserter.paste(trimmed) { outcome in
+                    print("SNOOPY_SELFTEST_PASTE: outcome=\(outcome.rawValue) trusted=\(TextInserter.isTrusted)")
+                    fflush(stdout)
+                }
             }
             fflush(stdout)
             return
@@ -215,15 +276,26 @@ final class AppState {
         guard !trimmed.isEmpty else {
             hud.showHint(micStalled ? "Mikrofon uzildi" : "Hech narsa eshitilmadi")
             micStalled = false
+            secureAbort = false
             return
         }
         micStalled = false
         lastText = trimmed
         store.addHistory(trimmed)
-        if TextInserter.paste(trimmed) {
-            hud.showDone(trimmed)
-        } else {
-            hud.showHint("Matn nusxalandi — ⌘V bosing")
+        if secureAbort || IsSecureEventInputEnabled() {
+            secureAbort = false
+            TextInserter.copyToClipboard(trimmed)
+            hud.showHint("Xavfsiz maydon — matn nusxalandi")
+            return
+        }
+        TextInserter.paste(trimmed) { [weak self] outcome in
+            guard let self else { return }
+            switch outcome {
+            case .pasted, .inserted, .typed:
+                self.hud.showDone(trimmed)
+            case .copiedOnly:
+                self.hud.showHint("Matn nusxalandi — ⌘V bosing")
+            }
         }
     }
 
@@ -246,7 +318,7 @@ final class AppState {
             store.clearJournal()
         }
         if !selfTest, journalEnabled, !partial.isEmpty {
-            hud.showHint("Bekor qilindi — matn «Oxirgi matnlar»da")
+            hud.showHint("Bekor qilindi — matn Tarixda")
         } else {
             hud.hideNow()
         }
@@ -291,7 +363,7 @@ final class AppState {
         hud.setElapsed(nil)
     }
 
-    // MARK: - Microphone self test (development only)
+    // MARK: - Self tests (development only)
 
     /// Records from the real microphone for N seconds and prints the transcript (no paste).
     /// Usage: SNOOPY_SELFTEST_RECORD=5 Snoopy.app/Contents/MacOS/Snoopy
@@ -306,7 +378,11 @@ final class AppState {
             }
             let env = ProcessInfo.processInfo.environment
             let lang = env["SNOOPY_SELFTEST_LANG"] ?? SettingsStore.shared.language.rawValue
-            self.transcriber.startSession(language: lang, phrases: SettingsStore.shared.phraseList)
+            let store = SettingsStore.shared
+            self.transcriber.startSession(
+                language: lang, phrases: store.phraseList, replacements: store.replacements,
+                beam: store.fastMode ? 1 : 4
+            )
             do {
                 try self.recorder.start()
                 self.isRecording = true
@@ -325,7 +401,7 @@ final class AppState {
     }
 
     /// Feeds a raw 16 kHz mono float32 file through the real pipeline without microphone or paste.
-    /// Usage: SNOOPY_SELFTEST_AUDIO=/path/file.f32 SNOOPY_SELFTEST_LANG=uz-Latn Snoopy.app/Contents/MacOS/Snoopy
+    /// Usage: SNOOPY_SELFTEST_AUDIO=/path/file.f32 SNOOPY_SELFTEST_LANG=auto Snoopy.app/Contents/MacOS/Snoopy
     /// Optional: SNOOPY_SELFTEST_INTERVAL (default 0.012), SNOOPY_SELFTEST_CHUNK (default 320).
     func runSelfTest(path: String) {
         guard let data = try? Data(contentsOf: URL(fileURLWithPath: path)), data.count >= 4 else {
@@ -344,7 +420,11 @@ final class AppState {
         let lang = env["SNOOPY_SELFTEST_LANG"] ?? SettingsStore.shared.language.rawValue
         let interval = env["SNOOPY_SELFTEST_INTERVAL"].flatMap(Double.init) ?? 0.012
         let chunk = env["SNOOPY_SELFTEST_CHUNK"].flatMap(Int.init) ?? 320
-        transcriber.startSession(language: lang, phrases: SettingsStore.shared.phraseList)
+        let store = SettingsStore.shared
+        transcriber.startSession(
+            language: lang, phrases: store.phraseList, replacements: store.replacements,
+            beam: store.fastMode ? 1 : 4
+        )
         hud.showListening()
         selfTestTimer = Timer.scheduledTimer(withTimeInterval: interval, repeats: true) { [weak self] timer in
             guard let self else { timer.invalidate(); return }

@@ -24,4 +24,9 @@ enum TextNormalizer {
         }
         return out
     }
+
+    /// Orthography mapping followed by user dictionary replacements.
+    static func normalize(_ text: String, rules: [ReplacementRule]) -> String {
+        DictionaryRules.apply(rules, to: normalize(text))
+    }
 }

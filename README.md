@@ -7,13 +7,19 @@ Dvigatel: [tinyasr](https://github.com/dkaraush/tinyasr) (fork: `mirabbosjurayev
 ## Imkoniyatlar
 
 - **Push-to-talk / hands-free**: oʻng `⌥` (yoki Fn) ni ushlab gapiring → qoʻyib yuboring; bir marta bosish (tap) = hands-free, keyingi bosish toʻxtatadi. `Esc` bekor qiladi.
-- **Live matn**: gapirganingizda suzuvchi minimal pill (HUD) matnni va yozuv vaqtini (0:12, 1:45…) koʻrsatadi; tugagach matn faol ilovaga paste qilinadi va clipboard'da ham qoladi (zaxira).
-- **Matn yoʻqolmaydi**: har bir yangilanish `~/Library/Application Support/Snoopy/current.txt` jurnaliga yozib boriladi (≤0.35 s kechikish). Ilova yiqilsa, mikrofon uzilsa yoki yozuv uzilsa — keyingi ishga tushishda matn avtomatik tiklanadi va «Oxirgi matnlar»ga qoʻshiladi. Esc bilan bekor qilinganda ham matn tarixda qoladi. Oxirgi 50 ta matn `history.json` da saqlanadi (menu bar → «Oxirgi matnlar»).
+- **Live matn**: suzuvchi minimal pill (HUD) matnni, yozuv vaqtini (0:12, 1:45…) va aniqlangan tilni (`UZ/RU`, `EN`) koʻrsatadi.
+- **Matn yoʻqolmaydi**: har bir yangilanish `~/Library/Application Support/Snoopy/current.txt` jurnaliga yozib boriladi (≤0.35 s kechikish). Ilova yiqilsa, mikrofon uzilsa yoki yozuv uzilsa — keyingi ishga tushishda matn avtomatik tiklanadi va Tarixga qoʻshiladi. `Esc` bilan bekor qilinganda ham matn tarixda qoladi.
+- **Tarix oynasi**: oxirgi 50 ta matn (`history.json`) — qidirish, nusxalash, oʻchirish, tozalash, `.txt`/`.json` eksport.
+- **Paste ishonchliligi**: Cmd+V (AX orqali tekshiriladi) → Accessibility API bilan toʻgʻridan-toʻgʻri kiritish → Unicode yozib chiqish fallback'i (terminal/Electron uchun). Matn clipboard'da ham qoladi.
+- **Avtomatik til**: `tinylid` (4 MB) nutq tilini aniqlaydi; sof inglizcha jumlalar `en` modelida, oʻzbekcha/ruscha `uz-Latin-Russian` modelida yoziladi. Til almashtirish faqat jumla tugagach boʻladi (gap boʻlinmaydi).
+- **Aralash nutq**: `uz-Latin-Russian` — oʻzbekcha lotin + ruscha soʻzlar kirillcha + inglizcha soʻzlar lotincha, asl holida. Yana: sof oʻzbekcha (lotin), oʻzbekcha (kirill), English.
+- **Orfografiya**: `ş ç ğ ö ü` → `sh ch gʻ oʻ u`.
+- **Lugʻat**: context biasing uchun soʻzlar + aniq almashtirish qoidalari (`odov = Odoo`, `snupi = Snoopy`, har bir qatorda `notoʻgʻri = toʻgʻri`).
+- **Ovozli signal**: yozuv boshi/oxirida yumshoq chime (sozlamada oʻchirish mumkin).
 - **Uzluksizlik**: mikrofon uzilishi/qurilma almashishida audio dvigatel avtomatik qayta ishga tushadi (watchdog); 6 daqiqadan oshsa yozuv xavfsiz yakunlanadi.
-- **Aralash nutq**: default rejim `uz-Latin-Russian` — oʻzbekcha lotin + ruscha soʻzlar kirillcha + inglizcha soʻzlar lotincha, asl holida. Yana: sof oʻzbekcha (lotin), oʻzbekcha (kirill), English.
-- **Orfografiya**: model chiqishidagi turkcha diakritikalar (`ş ç ğ ö ü`) avtomatik oʻzbek lotiniga aylantiriladi: `sh ch gʻ oʻ u`.
-- **Lugʻat**: sozlamalardagi soʻzlar tinyasr context biasing ga uzatiladi (ismlar, atamalar, brendlar).
-- **Minimal UI**: menu bar ikonkasi + bitta ixcham sozlamalar oynasi. Dock'da koʻrinmaydi.
+- **Secure Input**: parol maydoni kabi xavfsiz maydonlarda global hotkey ishlamasligi HUD va menu bar (`lock.fill`) orqali bildiriladi; yozuv xavfsiz yakunlanadi, matn clipboard/tarixda qoladi.
+- **Sozlamalar**: minimal SwiftUI oyna — klaviatura, til, ovoz/tez rejim (`beam 1`), lugʻat, «Kompyuter ochilganda ishga tushish» (SMAppService), ruxsatlar holati.
+- **Minimal UI**: menu bar ikonkasi + bitta oyna (Sozlamalar / Tarix). Dock'da koʻrinmaydi.
 
 ## Talablar
 
@@ -80,8 +86,11 @@ tccutil reset Accessibility com.abbos.snoopy
 ## Sozlamalar
 
 - **Klaviatura**: Oʻng ⌥ (default) yoki Fn (🌐)
-- **Til**: Aralash (oʻzbek + rus + ingliz) [default] / Oʻzbekcha (lotin) / Oʻzbekcha (kirill) / English
-- **Lugʻat**: vergul bilan ajratilgan soʻzlar (masalan: `Odoo, Shodlik, Toshkent`)
+- **Til**: Avtomatik (default, tinylid) / Aralash (oʻzbek + rus + ingliz) / Oʻzbekcha (lotin) / Oʻzbekcha (kirill) / English
+- **Ovoz va tezlik**: ovozli signal (default yoniq), Tez rejim (`beam 1`, sekinroq Mac'lar uchun)
+- **Lugʻat**: kontekst soʻzlari (vergul bilan) + almashtirish qoidalari (har bir qatorda `notoʻgʻri = toʻgʻri`)
+- **Tizim**: «Kompyuter ochilganda ishga tushish», Mikrofon/Accessibility ruxsatlari holati
+- **Tarix** tab: qidirish, nusxalash, oʻchirish, hammasini tozalash, eksport
 
 ## Arxitektura
 
@@ -90,31 +99,44 @@ Snoopy/
 ├── build.sh                    # universal Rust + Swift + bundle + codesign
 ├── release.sh                  # versiya + zip + git tag + GitHub Release
 ├── scripts/
-│   ├── fetch_models.sh         # uz.tzf, silero_vad.onnx, tinypar.tpar
+│   ├── fetch_models.sh         # uz.tzf, silero_vad.onnx, tinypar.tpar, tinylid.bin
 │   └── sync_tinyasr.sh         # tinyasr fork bilan sinxronlash
 ├── engine/tinyasr/             # vendored tinyasr (GPL-3.0-or-later, 27a9038)
 ├── Resources/
 │   ├── Info.plist              # com.abbos.snoopy, LSUIElement, mic izohi
 │   ├── AppIcon.icns
-│   └── models/                 # (gitignored) uz.tzf 39 MB + vad 2.2 MB + tinypar 0.8 MB
+│   ├── sounds/                 # start.wav, stop.wav (tools/make_sounds.py)
+│   └── models/                 # (gitignored) uz.tzf + vad + tinypar + tinylid
 ├── Sources/
 │   ├── App.swift               # @main, AppDelegate
-│   ├── AppState.swift          # hotkey state machine, recording → transcribe → paste
-│   ├── AudioRecorder.swift     # AVAudioEngine → AVAudioConverter → 16 kHz mono f32
-│   ├── Transcriber.swift       # tinyasr C API (session, JSON events, tinypar)
+│   ├── AppState.swift          # hotkey state machine, recording → transcribe → paste, secure input
+│   ├── AudioRecorder.swift     # AVAudioEngine → 16 kHz mono f32, config-change restart + watchdog
+│   ├── Transcriber.swift       # tinyasr C API, JSON events, tinypar, tinylid auto til
 │   ├── TextNormalizer.swift    # ş→sh, ç→ch, ğ→gʻ, ö→oʻ, ü→u
-│   ├── TextInserter.swift      # clipboard + Cmd+V (CGEvent), clipboard restore
+│   ├── Dictionary.swift        # almashtirish qoidalari (odov = Odoo)
+│   ├── TextInserter.swift      # Cmd+V → AX insert → Unicode typing fallback
+│   ├── SoundPlayer.swift       # yumshoq start/stop chime
+│   ├── LaunchAtLogin.swift     # SMAppService
 │   ├── HotKeyMonitor.swift     # global flagsChanged monitor (⌥ / Fn) + Esc
-│   ├── HUD.swift               # suzuvchi minimal pill (AppKit NSPanel + SwiftUI)
-│   ├── StatusBar.swift         # menu bar ikonkasi va menyu
-│   └── SettingsView.swift      # minimal SwiftUI sozlamalar oynasi
+│   ├── HUD.swift               # suzuvchi pill: matn, vaqt, til badge, debounced layout
+│   ├── StatusBar.swift         # menu bar ikonkasi va menyu (lock.fill secure input)
+│   ├── SettingsView.swift      # Sozlamalar + Tarix oynasi
+│   ├── Settings.swift          # UserDefaults sozlamalari
+│   ├── TranscriptStore.swift   # tarix (history.json) + jonli jurnal (current.txt)
+│   ├── ReleaseInfo.swift       # release JSON parser + versiya taqqoslash
+│   └── UpdateChecker.swift     # GitHub Releases yangilanishi (imzo tekshiruvi bilan)
+├── Tests/
+│   ├── run_tests.sh            # logika + engine long-audio testlari
+│   ├── logic/main.swift        # normalizator, lugʻat, release, jurnal/tarix
+│   └── engine/main.swift       # 45 s+ audio live session testi
 └── tools/
     ├── make_icon.swift         # AppIcon.icns generatori
+    ├── make_sounds.py          # start/stop chime generatori
     ├── keytest.swift           # hotkey sinovi uchun yordamchi (dev)
     └── langtest.swift          # tinyasr til rejimlari sinovi (dev)
 ```
 
-Engine sozlamalari: `beam = 4`, `threads = 4` (M1 Pro'da eng tez), `tinypar` yoqilgan, til session boshida sozlanadi.
+Engine sozlamalari: `beam = 4` (Tez rejimda 1), `threads = 4` (M1 Pro'da eng tez), `tinypar` yoqilgan. Avtomatik rejimda `tinylid` har 1 s da soʻnggi 5 s nutqni tekshiradi va jumla tugagach tilni almashtiradi.
 
 ### Oʻlchovlar (M1 Pro 10 yadro, 12 ta Common Voice oʻzbek namunasi, 72.5 s audio)
 
@@ -136,18 +158,31 @@ Model yuklanishi ~0.12 s, RSS ~158 MiB. Aniqlik: 11/12 namunada yaxshi (CER 3.9%
 | Inglizcha | yaxshi | yaxshi | yaxshi | **aniq** |
 | Oʻzbekcha | yaxshi | yaxshi | — | — |
 
+## Testlar
+
+```bash
+./Tests/run_tests.sh
+```
+
+- **Logika testlari** (38 check): normalizator (`ş/ç/ğ/ö/ü`, rus/ingliz matni tegmasligi), lugʻat qoidalari (butun soʻz, registr, tinish belgilari, koʻp soʻzli, `$` va kirill), release JSON parser + versiya taqqoslash, TranscriptStore (dedupe, 50 cap, jurnal yozish, tiklash, oʻchirish, eksport, throttle/flush).
+- **Engine long-audio testi**: 45+ s nutqni live session orqali oʻtkazadi, soʻzlar soni va real vaqtdan tezligini tekshiradi (M1 Pro'da ~5.4× realtime, 120+ soʻz).
+
 ## Dev selftest
 
 ```bash
 # 16 kHz mono f32 faylni engine orqali o'tkazish (mikrofon/paste kerak emas)
-SNOOPY_SELFTEST_AUDIO=/path/sample.f32 SNOOPY_SELFTEST_LANG=uz-Latn \
+SNOOPY_SELFTEST_AUDIO=/path/sample.f32 SNOOPY_SELFTEST_LANG=auto \
   ./Snoopy.app/Contents/MacOS/Snoopy
 
-# + paste ni tekshirish (Accessibility kerak)
+# + paste ni tekshirish (Accessibility kerak; SNOOPY_PASTE_MODE=ax|type bilan fallback sinovi)
 SNOOPY_SELFTEST_AUDIO=... SNOOPY_SELFTEST_PASTE=1 ./Snoopy.app/Contents/MacOS/Snoopy
 
 # Real mikrofon bilan N soniya yozish
 SNOOPY_SELFTEST_RECORD=5 ./Snoopy.app/Contents/MacOS/Snoopy
+
+# Oynalarni ochib ko'rish: SNOOPY_OPEN_WINDOW=settings|history
+# Yangilanish testi: SNOOPY_UPDATE_CHECK=1 / SNOOPY_UPDATE_AUTO=1
+# Login item testi: SNOOPY_LOGIN_TEST=1
 ```
 
 ## Litsenziya

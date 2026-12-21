@@ -39,7 +39,7 @@ if [ ! -f "$ENGINE_LIB" ] || [ "${REBUILD_ENGINE:-0}" = "1" ]; then
 fi
 
 # 2. Models
-if [ ! -f "$ROOT/Resources/models/uz.tzf" ] || [ ! -f "$ROOT/Resources/models/silero_vad.onnx" ] || [ ! -f "$ROOT/Resources/models/tinypar.tpar" ]; then
+if [ ! -f "$ROOT/Resources/models/uz.tzf" ] || [ ! -f "$ROOT/Resources/models/silero_vad.onnx" ] || [ ! -f "$ROOT/Resources/models/tinypar.tpar" ] || [ ! -f "$ROOT/Resources/models/tinylid.bin" ]; then
   "$ROOT/scripts/fetch_models.sh"
 fi
 
@@ -56,7 +56,9 @@ rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$RES/models"
 cp "$ROOT/Resources/Info.plist" "$APP/Contents/Info.plist"
 cp "$ROOT/Resources/AppIcon.icns" "$RES/AppIcon.icns"
-cp "$ROOT/Resources/models/uz.tzf" "$ROOT/Resources/models/silero_vad.onnx" "$ROOT/Resources/models/tinypar.tpar" "$RES/models/"
+cp "$ROOT/Resources/models/uz.tzf" "$ROOT/Resources/models/silero_vad.onnx" "$ROOT/Resources/models/tinypar.tpar" "$ROOT/Resources/models/tinylid.bin" "$RES/models/"
+mkdir -p "$RES/sounds"
+cp "$ROOT"/Resources/sounds/*.wav "$RES/sounds/"
 
 # 5. Swift app (universal)
 echo "Compiling Snoopy (arm64 + x86_64)..."

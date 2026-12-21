@@ -11,12 +11,7 @@ final class UpdateChecker {
     static let repo = "mirabbosjurayev17-byte/snoopy"
     private let lastCheckKey = "lastUpdateCheck"
 
-    struct Release {
-        let version: String
-        let zipURL: URL
-        let htmlURL: URL
-        let notes: String
-    }
+    typealias Release = ReleaseInfo
 
     var currentVersion: String {
         (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "0.0.0"
@@ -39,7 +34,7 @@ final class UpdateChecker {
         request.timeoutInterval = 15
         URLSession.shared.dataTask(with: request) { [weak self] data, _, _ in
             guard let self else { return }
-            guard let data, let release = Self.parseRelease(data) else {
+            guard let data, let release = ReleaseInfo.parse(data) else {
                 if manual {
                     DispatchQueue.main.async {
                         Self.showMessage(title: "Tekshirib boʻlmadi", text: "Internet aloqasini tekshiring yoki keyinroq urinib koʻring.")
@@ -48,7 +43,7 @@ final class UpdateChecker {
                 return
             }
             UserDefaults.standard.set(Date().timeIntervalSince1970, forKey: self.lastCheckKey)
-            let newer = Self.isVersion(release.version, newerThan: self.currentVersion)
+            let newer = ReleaseInfo.isVersion(release.version, newerThan: self.currentVersion)
             DispatchQueue.main.async {
                 if newer {
                     self.offerUpdate(release)
@@ -57,39 +52,6 @@ final class UpdateChecker {
                 }
             }
         }.resume()
-    }
-
-    // MARK: - Parsing / version
-
-    static func parseRelease(_ data: Data) -> Release? {
-        guard let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-              let tag = obj["tag_name"] as? String,
-              let html = obj["html_url"] as? String, let htmlURL = URL(string: html),
-              let assets = obj["assets"] as? [[String: Any]] else { return nil }
-        let version = tag.trimmingCharacters(in: CharacterSet(charactersIn: "vV"))
-        var zipURL: URL?
-        for asset in assets {
-            guard let name = asset["name"] as? String,
-                  let urlString = asset["browser_download_url"] as? String,
-                  let url = URL(string: urlString) else { continue }
-            if name == "Snoopy.zip" || (name.hasPrefix("Snoopy-") && name.hasSuffix(".zip")) {
-                zipURL = url
-                break
-            }
-        }
-        guard let zipURL else { return nil }
-        return Release(version: version, zipURL: zipURL, htmlURL: htmlURL, notes: obj["body"] as? String ?? "")
-    }
-
-    static func isVersion(_ a: String, newerThan b: String) -> Bool {
-        let pa = a.split(separator: ".").map { Int($0) ?? 0 }
-        let pb = b.split(separator: ".").map { Int($0) ?? 0 }
-        for i in 0..<max(pa.count, pb.count) {
-            let x = i < pa.count ? pa[i] : 0
-            let y = i < pb.count ? pb[i] : 0
-            if x != y { return x > y }
-        }
-        return false
     }
 
     // MARK: - UI
@@ -242,12 +204,12 @@ final class UpdateChecker {
         request.timeoutInterval = 15
         URLSession.shared.dataTask(with: request) { [weak self] data, _, _ in
             guard let self else { return }
-            guard let data, let release = Self.parseRelease(data) else {
+            guard let data, let release = ReleaseInfo.parse(data) else {
                 print("SNOOPY_UPDATE: parse failed")
                 fflush(stdout)
                 return
             }
-            let newer = Self.isVersion(release.version, newerThan: self.currentVersion)
+            let newer = ReleaseInfo.isVersion(release.version, newerThan: self.currentVersion)
             print("SNOOPY_UPDATE: current=\(self.currentVersion) latest=\(release.version) newer=\(newer) zip=\(release.zipURL.lastPathComponent)")
             fflush(stdout)
             guard auto, newer else { return }

@@ -1,5 +1,17 @@
 # Snoopy changelog
 
+## 0.2.0 — 2026-12-22
+
+- **Lugʻat almashtirishlari**: `notoʻgʻri = toʻgʻri` qoidalari (masalan `odov = Odoo`, `snupi = Snoopy`) — butun soʻz, registrga sezgir emas, koʻp soʻzli qoidalar, `→`/`->` ajratgichlar
+- **Paste ishonchliligi**: Cmd+V (AX orqali tekshiriladi) → Accessibility API bilan kiritish → Unicode yozib chiqish fallback'i (terminal/Electron)
+- **Ovozli signal**: yozuv boshi/oxirida yumshoq chime (sozlamada oʻchirish mumkin)
+- **Avtomatik til aniqlash**: tinylid (4 MB) har 1 s da tilni aniqlaydi; sof inglizcha jumlalar `en` modelida, qolganlari `uz-Latin-Russian` da; almashtirish faqat jumla tugagach (gap boʻlinmaydi); HUD'da til badge
+- **Sozlamalar + Tarix bitta oynada**: tarixni qidirish, nusxalash, oʻchirish, tozalash, `.txt`/`.json` eksport; «Kompyuter ochilganda ishga tushish» (SMAppService); kamroq va sodda UI
+- **Tez rejim** (`beam 1`) sekinroq Mac'lar uchun
+- **Secure Input**: parol maydonlarida hotkey ishlamasligi HUD va menu bar (`lock.fill`) orqali bildiriladi; yozuv xavfsiz yakunlanadi
+- **HUD optimizatsiyasi**: debounced layout, dublikat update yoʻq, til badge
+- **Testlar**: logika (38 check) + 45 s engine long-audio testi (`./Tests/run_tests.sh`)
+
 ## 0.1.0 — 2026-12-21
 
 Birinchi ommaviy versiya.
