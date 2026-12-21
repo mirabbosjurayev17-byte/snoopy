@@ -61,7 +61,7 @@ if [ "$PUBLISH" = "1" ]; then
     echo "curl -L https://github.com/mirabbosjurayev17-byte/snoopy/releases/latest/download/Snoopy.zip -o /tmp/Snoopy.zip && rm -rf /Applications/Snoopy.app && ditto -x -k /tmp/Snoopy.zip /Applications && open /Applications/Snoopy.app"
     echo '```'
     echo
-    echo "Yoki brauzerda `Snoopy.zip` ni yuklab oling, oching, `Snoopy.app` ni Applications'ga tashlang va birinchi ochishda System Settings → Privacy & Security → **Open Anyway** qiling."
+    echo 'Yoki brauzerda `Snoopy.zip` ni yuklab oling, oching, `Snoopy.app` ni Applications’ga tashlang va birinchi ochishda System Settings → Privacy & Security → **Open Anyway** qiling.'
     echo
     echo "**SHA256:** \`$SHA\`"
   } > "$NOTES_FILE"
