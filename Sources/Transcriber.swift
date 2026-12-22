@@ -33,6 +33,8 @@ final class Transcriber {
     private var phrases: [String] = []
     private var rules: [ReplacementRule] = []
     private var beam: UInt32 = 4
+    private var lowCPU = false
+    private var smartFormatting = true
     private var lastStable: String?
     private var lastTail: String?
 
@@ -49,7 +51,7 @@ final class Transcriber {
     private let autoDetectInterval = 16000  // run tinylid every 1.0 s of new audio
     private let autoMinSpeech = 14400       // need >= 0.9 s of speech
 
-    private let threads: UInt32 = 4
+    private var threads: UInt32 = 4
 
     // MARK: - Model loading
 
@@ -59,6 +61,11 @@ final class Transcriber {
            fm.fileExists(atPath: res.appendingPathComponent("uz.tzf").path) {
             return res
         }
+        // CLI invoked through a symlink (e.g. /usr/local/bin/snoopy): resolve to the .app bundle.
+        let exe = URL(fileURLWithPath: CommandLine.arguments[0]).resolvingSymlinksInPath()
+        let appRes = exe.deletingLastPathComponent().deletingLastPathComponent()
+            .appendingPathComponent("Resources/models")
+        if fm.fileExists(atPath: appRes.appendingPathComponent("uz.tzf").path) { return appRes }
         // Development fallback: run from the project root.
         let cwd = URL(fileURLWithPath: fm.currentDirectoryPath).appendingPathComponent("Resources/models")
         if fm.fileExists(atPath: cwd.appendingPathComponent("uz.tzf").path) { return cwd }
@@ -100,6 +107,7 @@ final class Transcriber {
                     tinyasr_set_para(m, ptr.bindMemory(to: UInt8.self).baseAddress, para.count, &err, err.count)
                 }
             }
+            threads = PowerSource.recommendedThreads()
             tinyasr_set_threads(m, threads)
             models = m
             loadLidIfAvailable(dir: dir, vad: vad)
@@ -137,7 +145,7 @@ final class Transcriber {
 
     // MARK: - Session
 
-    func startSession(language: String, phrases: [String], replacements: String, beam: UInt32) {
+    func startSession(language: String, phrases: [String], replacements: String, beam: UInt32, lowCPU: Bool = false, smartFormatting: Bool = true) {
         queue.async { [weak self] in
             guard let self, self.loadModelsIfNeeded(), let models = self.models else { return }
             self.freeSessionLocked()
@@ -149,6 +157,8 @@ final class Transcriber {
             self.phrases = phrases
             self.rules = DictionaryRules.parse(replacements)
             self.beam = beam == 0 ? 4 : beam
+            self.lowCPU = lowCPU
+            self.smartFormatting = smartFormatting
             self.autoMode = (language == LanguageMode.auto.rawValue)
             self.resetAutoLocked()
             self.currentLang = self.autoMode ? "uz-Latin-Russian" : language
@@ -160,7 +170,7 @@ final class Transcriber {
 
     private func createSessionLocked(lang: String) {
         guard let models else { return }
-        guard let s = tinyasr_session_new(models, lang, lang, snoopyMonotonicClock, beam, 0) else {
+        guard let s = tinyasr_session_new(models, lang, lang, snoopyMonotonicClock, beam, lowCPU ? 1 : 0) else {
             deliverError("Sessiya boshlanmadi")
             return
         }
@@ -201,10 +211,8 @@ final class Transcriber {
             guard let self, let s = self.session, self.sessionActive else { return }
             let json = tinyasr_session_finish(s)
             self.handleEventsLocked(json, finished: true)
-            let final = DictionaryRules.apply(self.rules, to: self.joined(self.committed))
-                .trimmingCharacters(in: .whitespacesAndNewlines)
-            let fallback = DictionaryRules.apply(self.rules, to: self.joined(self.committed + self.open + self.tail))
-                .trimmingCharacters(in: .whitespacesAndNewlines)
+            let final = SmartText.processFinal(self.joined(self.committed), rules: self.rules, enabled: self.smartFormatting)
+            let fallback = SmartText.processFinal(self.joined(self.committed + self.open + self.tail), rules: self.rules, enabled: self.smartFormatting)
             self.freeSessionLocked()
             self.resetAutoLocked()
             let text = final.isEmpty ? fallback : final

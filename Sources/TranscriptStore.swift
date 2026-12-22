@@ -1,7 +1,39 @@
 import Foundation
 
+struct HistoryEntry: Codable, Identifiable, Equatable {
+    var id: UUID
+    var text: String
+    var date: Date?
+    var isFavorite: Bool
+    var tags: [String]
+    var source: String
+
+    init(id: UUID = UUID(), text: String, date: Date? = Date(), isFavorite: Bool = false, tags: [String] = [], source: String = "dictation") {
+        self.id = id
+        self.text = text
+        self.date = date
+        self.isFavorite = isFavorite
+        self.tags = tags
+        self.source = source
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = (try? c.decode(UUID.self, forKey: .id)) ?? UUID()
+        text = try c.decode(String.self, forKey: .text)
+        date = try c.decodeIfPresent(Date.self, forKey: .date)
+        isFavorite = (try? c.decode(Bool.self, forKey: .isFavorite)) ?? false
+        tags = (try? c.decode([String].self, forKey: .tags)) ?? []
+        source = (try? c.decode(String.self, forKey: .source)) ?? "dictation"
+    }
+}
+
+enum ExportFormat {
+    case text, json, markdown
+}
+
 /// Durable transcript storage.
-/// - `history.json`: last 50 finished transcripts (newest first)
+/// - `history.json`: last 50 finished transcripts (newest first) with date/favorite/tags/source
 /// - `current.txt`: live snapshot of the session in progress (written at most ~3x per second)
 /// If the app crashes, the microphone dies or recording is interrupted, `current.txt` is recovered into history on next launch.
 final class TranscriptStore: ObservableObject {
@@ -17,7 +49,7 @@ final class TranscriptStore: ObservableObject {
     private var pendingJournal: String?
     private var pendingWork: DispatchWorkItem?
 
-    @Published private(set) var history: [String] = []
+    @Published private(set) var history: [HistoryEntry] = []
     private(set) var recoveredText: String?
 
     convenience init() {
@@ -41,29 +73,89 @@ final class TranscriptStore: ObservableObject {
 
     // MARK: - History
 
+    private static func makeDecoder() -> JSONDecoder {
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .iso8601
+        return decoder
+    }
+
+    private static func makeEncoder(pretty: Bool = false) -> JSONEncoder {
+        let encoder = JSONEncoder()
+        encoder.dateEncodingStrategy = .iso8601
+        if pretty { encoder.outputFormatting = [.prettyPrinted] }
+        return encoder
+    }
+
     private func loadHistory() {
-        if let data = try? Data(contentsOf: historyURL),
-           let arr = try? JSONDecoder().decode([String].self, from: data) {
-            history = arr
-        } else if let legacy = UserDefaults.standard.stringArray(forKey: "history") {
-            history = legacy
+        if let data = try? Data(contentsOf: historyURL) {
+            if let entries = try? Self.makeDecoder().decode([HistoryEntry].self, from: data) {
+                history = entries
+                return
+            }
+            if let legacy = try? JSONDecoder().decode([String].self, from: data) {
+                history = legacy.map { HistoryEntry(text: $0, date: nil) }
+                saveHistory()
+                return
+            }
+        }
+        if let legacy = UserDefaults.standard.stringArray(forKey: "history") {
+            history = legacy.map { HistoryEntry(text: $0, date: nil) }
             saveHistory()
             UserDefaults.standard.removeObject(forKey: "history")
         }
     }
 
     private func saveHistory() {
-        guard let data = try? JSONEncoder().encode(history) else { return }
+        guard let data = try? Self.makeEncoder().encode(history) else { return }
         try? data.write(to: historyURL, options: .atomic)
     }
 
-    func addHistory(_ text: String) {
+    @discardableResult
+    func addHistory(_ text: String, source: String = "dictation") -> HistoryEntry? {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty else { return }
-        history.removeAll { $0 == trimmed }
-        history.insert(trimmed, at: 0)
+        guard !trimmed.isEmpty else { return nil }
+        var entry: HistoryEntry
+        if let existing = history.first(where: { $0.text == trimmed }) {
+            entry = existing
+            entry.date = Date()
+            entry.source = source
+            history.removeAll { $0.id == existing.id }
+        } else {
+            entry = HistoryEntry(text: trimmed, date: Date(), source: source)
+        }
+        history.insert(entry, at: 0)
         if history.count > 50 { history = Array(history.prefix(50)) }
         saveHistory()
+        return entry
+    }
+
+    func toggleFavorite(id: UUID) {
+        guard let idx = history.firstIndex(where: { $0.id == id }) else { return }
+        history[idx].isFavorite.toggle()
+        saveHistory()
+    }
+
+    func setTags(_ tags: [String], for id: UUID) {
+        guard let idx = history.firstIndex(where: { $0.id == id }) else { return }
+        let cleaned = tags
+            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines).trimmingCharacters(in: CharacterSet(charactersIn: "#")) }
+            .filter { !$0.isEmpty }
+        var unique: [String] = []
+        for tag in cleaned where !unique.contains(where: { $0.caseInsensitiveCompare(tag) == .orderedSame }) {
+            unique.append(tag)
+        }
+        history[idx].tags = unique
+        saveHistory()
+    }
+
+    func allTags() -> [String] {
+        var seen: [String] = []
+        for entry in history {
+            for tag in entry.tags where !seen.contains(where: { $0.caseInsensitiveCompare(tag) == .orderedSame }) {
+                seen.append(tag)
+            }
+        }
+        return seen.sorted { $0.localizedCaseInsensitiveCompare($1) == .orderedAscending }
     }
 
     func removeHistory(at index: Int) {
@@ -72,8 +164,8 @@ final class TranscriptStore: ObservableObject {
         saveHistory()
     }
 
-    func removeHistory(_ text: String) {
-        history.removeAll { $0 == text }
+    func removeHistory(id: UUID) {
+        history.removeAll { $0.id == id }
         saveHistory()
     }
 
@@ -83,12 +175,39 @@ final class TranscriptStore: ObservableObject {
         saveHistory()
     }
 
-    /// Plain text (entries separated by a blank line) or JSON when the file extension is `.json`.
-    func exportData(json: Bool) -> Data {
-        if json {
-            return (try? JSONEncoder().encode(history)) ?? Data("[]".utf8)
+    /// Removes non-favorite entries older than `days`. 0 = keep forever.
+    func purgeOld(retentionDays: Int) {
+        guard retentionDays > 0 else { return }
+        let cutoff = Date().addingTimeInterval(-Double(retentionDays) * 86400)
+        let before = history.count
+        history.removeAll { entry in
+            guard !entry.isFavorite, let date = entry.date else { return false }
+            return date < cutoff
         }
-        return Data(history.joined(separator: "\n\n").utf8)
+        if history.count != before { saveHistory() }
+    }
+
+    /// Plain text (entries separated by a blank line), Markdown, or JSON.
+    func exportData(format: ExportFormat) -> Data {
+        switch format {
+        case .json:
+            return (try? Self.makeEncoder(pretty: true).encode(history)) ?? Data("[]".utf8)
+        case .text:
+            return Data(history.map(\.text).joined(separator: "\n\n").utf8)
+        case .markdown:
+            let formatter = DateFormatter()
+            formatter.dateFormat = "yyyy-MM-dd HH:mm"
+            var out = "# Snoopy tarixi\n\n"
+            for entry in history {
+                let star = entry.isFavorite ? " ⭐" : ""
+                let dateText = entry.date.map { formatter.string(from: $0) } ?? "—"
+                out += "## \(dateText)\(star)\n\n\(entry.text)\n\n"
+                if !entry.tags.isEmpty {
+                    out += entry.tags.map { "`#\($0)`" }.joined(separator: " ") + "\n\n"
+                }
+            }
+            return Data(out.utf8)
+        }
     }
 
     // MARK: - Journal
@@ -101,7 +220,7 @@ final class TranscriptStore: ObservableObject {
             return
         }
         recoveredText = text
-        addHistory(text)
+        addHistory(text, source: "recovered")
         try? fm.removeItem(at: currentURL)
     }
 

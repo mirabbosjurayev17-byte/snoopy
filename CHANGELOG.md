@@ -1,5 +1,21 @@
 # Snoopy changelog
 
+## 0.3.0 — 2026-12-22
+
+- **Mikrofon tanlash + sath indikatori**: CoreAudio (IOProc/AUHAL) orqali istalgan input qurilma; HUD'da mitti to'lqin (mikrofon ishlayaptimi darhol ko'rinadi)
+- **Fayl transkripsiyasi**: audio/video faylni oynaga yoki menu bar popover'iga tashlash, «Open With → Snoopy», hamda CLI: `snoopy transcribe <fayl>` (m4a/mp3/ogg/opus/mp4/mov…; ffmpeg yoki AVFoundation fallback; tilni tinylid aniqlaydi; `--copy`, `--history`, `--json`)
+- **AI tozalash (lokal, ixtiyoriy)**: Qwen2.5-0.5B-Instruct Q4 (~490 MB) + `llama-completion`; modelni sozlamalardan yuklab olish; natija xavfsizlik tekshiruvidan oʻtadi, aks holda asl matn qoladi
+- **Ovozli buyruqlar va smart formatlash**: «vergul», «nuqta», «yangi qator», «yangi paragraf», «oʻchir», «scratch that», raqamlar («ikki yuz ellik ming» → 250 000), filler/takrorlarni tozalash
+- **Interaktiv onboarding**: 3 qadam — hotkey tanlash, ruxsatlar (jonli holat), test maydoni
+- **HUD**: joylashuv (pastda / tepada / kursor yonida), shaffoflik, shrift oʻlchami, mikrofon sathi, til badge, vaqt
+- **Tebranish (haptic)** va yumshoq ovozli signal
+- **Tarix v2**: sana/vaqt, sevimlilar, teglar, «Bugun/Hafta/Sevimlilar» filtrlari, qidiruv, `.txt`/`.md`/`.json` eksport, N kundan keyin avto-tozalash, xavfsiz (parol) maydonlardan yozmaslik
+- **Menu bar popover**: oxirgi 3 matn, til almashtirish, «Yozish» tugmasi, fayl drop zonasi, sozlamalar/tarix/yangilanish
+- **Diagnostika**: ruxsatlar, mikrofon qurilmalari, model versiyalari, oxirgi xatolar, «Diagnostikani nusxalash»; opt-in log `~/Library/Logs/Snoopy.log`
+- **Yangilanish**: rollback (yangi nusxa 10 s ichida ishga tushmasa eski nusxaga qaytadi), beta kanal (pre-release), 6 soatlik silent auto-update
+- **Quvvat rejimi**: batareyada `low_cpu` + `beam 1`; P-core'lar soniga qarab thread tanlash
+- **Testlar va CI**: 71 logika check, 45 s engine testi, UI smoke; GitHub Actions CI + tag push'da avtomatik release workflow
+
 ## 0.2.1 — 2026-12-22
 
 - **Silent auto-update**: avtomatik tekshiruvda yangi versiya topilsa dialog chiqarmasdan jimgina yuklab oladi, imzoni tekshiradi, almashtiradi va qayta ochadi (HUD: «Yangilanish yuklanmoqda…» → «Yangilanish oʻrnatildi — qayta ochilmoqda…»). Qoʻlda «Yangilanishni tekshirish…» dialogli qoladi.

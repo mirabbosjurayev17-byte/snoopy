@@ -10,10 +10,14 @@ import Security
 /// - Automatic check (launch + every 30 min while running, at most once per 6 hours):
 ///   silently installs a newer version and shows a short HUD hint before relaunching.
 /// - Manual check (menu bar → «Yangilanishni tekshirish…»): shows dialogs.
+/// - Rollback: the old bundle is kept for ~10 s after relaunch; if the new app does not start
+///   and write its "healthy" marker in time, a detached helper restores the old bundle.
+/// - Channels: stable (latest release) or beta (latest release including prereleases).
 final class UpdateChecker {
     static let shared = UpdateChecker()
     static let repo = "mirabbosjurayev17-byte/snoopy"
     private let lastCheckKey = "lastUpdateCheck"
+    private let pendingUpdateKey = "pendingUpdate"
     private let checkInterval: TimeInterval = 6 * 3600
     private let timerInterval: TimeInterval = 30 * 60
     private var periodicTimer: Timer?
@@ -52,14 +56,33 @@ final class UpdateChecker {
         }
     }
 
+    private static func latestRequest() -> URLRequest {
+        let channel = SettingsStore.shared.updateChannel
+        let urlString: String
+        switch channel {
+        case .stable:
+            urlString = "https://api.github.com/repos/\(repo)/releases/latest"
+        case .beta:
+            urlString = "https://api.github.com/repos/\(repo)/releases?per_page=20"
+        }
+        var request = URLRequest(url: URL(string: urlString)!)
+        request.setValue("Snoopy/\(UpdateChecker.shared.currentVersion) (macOS)", forHTTPHeaderField: "User-Agent")
+        request.timeoutInterval = 15
+        return request
+    }
+
+    private static func parseLatest(_ data: Data) -> ReleaseInfo? {
+        switch SettingsStore.shared.updateChannel {
+        case .stable: return ReleaseInfo.parse(data)
+        case .beta: return ReleaseInfo.parseList(data)
+        }
+    }
+
     func check(manual: Bool) {
         if manual { AppState.shared.hud.showHint("Yangilanish tekshirilmoqda…") }
-        var request = URLRequest(url: URL(string: "https://api.github.com/repos/\(UpdateChecker.repo)/releases/latest")!)
-        request.setValue("Snoopy/\(currentVersion) (macOS)", forHTTPHeaderField: "User-Agent")
-        request.timeoutInterval = 15
-        URLSession.shared.dataTask(with: request) { [weak self] data, _, _ in
+        URLSession.shared.dataTask(with: Self.latestRequest()) { [weak self] data, _, _ in
             guard let self else { return }
-            guard let data, let release = ReleaseInfo.parse(data) else {
+            guard let data, let release = Self.parseLatest(data) else {
                 if manual {
                     DispatchQueue.main.async {
                         Self.showMessage(title: "Tekshirib boʻlmadi", text: "Internet aloqasini tekshiring yoki keyinroq urinib koʻring.")
@@ -226,6 +249,7 @@ final class UpdateChecker {
         let tempStaged = parent.appendingPathComponent(".SnoopyUpdate-\(UUID().uuidString).app")
         let backup = parent.appendingPathComponent(".SnoopyOld-\(UUID().uuidString).app")
         do {
+            let newVersion = Bundle(url: staged)?.infoDictionary?["CFBundleShortVersionString"] as? String ?? ""
             try FileManager.default.copyItem(at: staged, to: tempStaged)
             try FileManager.default.moveItem(at: target, to: backup)
             do {
@@ -234,8 +258,19 @@ final class UpdateChecker {
                 try? FileManager.default.moveItem(at: backup, to: target)
                 throw error
             }
-            try? FileManager.default.removeItem(at: backup)
             try? FileManager.default.removeItem(at: staged.deletingLastPathComponent())
+
+            // Rollback safety net: keep the backup; the new app writes a marker after it starts.
+            let marker = FileManager.default.temporaryDirectory.appendingPathComponent("SnoopyUpdate-\(UUID().uuidString).ok")
+            let pending: [String: String] = [
+                "marker": marker.path,
+                "backup": backup.path,
+                "target": target.path,
+                "version": newVersion,
+            ]
+            UserDefaults.standard.set(pending, forKey: pendingUpdateKey)
+            spawnRollbackHelper(marker: marker, backup: backup, target: target)
+
             print("SNOOPY_UPDATE: installed")
             fflush(stdout)
             AppState.shared.hud.showHint("Yangilanish oʻrnatildi — qayta ochilmoqda…")
@@ -257,6 +292,75 @@ final class UpdateChecker {
         }
     }
 
+    private func spawnRollbackHelper(marker: URL, backup: URL, target: URL) {
+        func q(_ s: String) -> String { "'" + s.replacingOccurrences(of: "'", with: "'\\''") + "'" }
+        let script = """
+        #!/bin/sh
+        sleep 10
+        if [ ! -f \(q(marker.path)) ]; then
+          if [ -d \(q(backup.path)) ]; then
+            rm -rf \(q(target.path))
+            mv \(q(backup.path)) \(q(target.path))
+            /usr/bin/open -n \(q(target.path))
+          fi
+        fi
+        rm -f \(q(marker.path))
+        rm -f "$0"
+        """
+        let scriptURL = FileManager.default.temporaryDirectory.appendingPathComponent("snoopy-rollback-\(UUID().uuidString).sh")
+        do {
+            try script.write(to: scriptURL, atomically: true, encoding: .utf8)
+            try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: scriptURL.path)
+            let process = Process()
+            process.executableURL = URL(fileURLWithPath: "/bin/sh")
+            process.arguments = [scriptURL.path]
+            process.standardInput = FileHandle.nullDevice
+            process.standardOutput = FileHandle.nullDevice
+            process.standardError = FileHandle.nullDevice
+            try process.run()
+        } catch {
+            SnoopyLog.error("rollback helper failed: \(error.localizedDescription)")
+        }
+    }
+
+    /// Called on app launch: if this build is the newly installed one, mark it healthy
+    /// (write the marker) and remove the backup; if it is an older build (rollback happened), just clean up.
+    func confirmHealthyLaunchIfNeeded() {
+        guard let pending = UserDefaults.standard.dictionary(forKey: pendingUpdateKey) as? [String: String],
+              let markerPath = pending["marker"], let backupPath = pending["backup"],
+              let expected = pending["version"] else { return }
+        let fm = FileManager.default
+        if expected == currentVersion {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 2.5) {
+                try? Data("ok".utf8).write(to: URL(fileURLWithPath: markerPath), options: .atomic)
+                try? fm.removeItem(atPath: backupPath)
+                UserDefaults.standard.removeObject(forKey: self.pendingUpdateKey)
+                SnoopyLog.info("update healthy: \(expected)")
+            }
+        } else {
+            UserDefaults.standard.removeObject(forKey: pendingUpdateKey)
+            if fm.fileExists(atPath: backupPath) { try? fm.removeItem(atPath: backupPath) }
+        }
+    }
+
+    // MARK: - Rollback test hook
+
+    /// Dev test: creates fake target/backup dirs and runs the rollback helper. If no marker is
+    /// written within 10 s, the helper must restore the backup over the target.
+    func runRollbackHelperTest() {
+        let base = FileManager.default.temporaryDirectory.appendingPathComponent("SnoopyRollbackTest-\(UUID().uuidString)")
+        let target = base.appendingPathComponent("Snoopy.app")
+        let backup = base.appendingPathComponent("old.app")
+        let marker = base.appendingPathComponent("healthy.ok")
+        try? FileManager.default.createDirectory(at: target, withIntermediateDirectories: true)
+        try? FileManager.default.createDirectory(at: backup, withIntermediateDirectories: true)
+        try? Data("new".utf8).write(to: target.appendingPathComponent("version.txt"))
+        try? Data("old".utf8).write(to: backup.appendingPathComponent("version.txt"))
+        spawnRollbackHelper(marker: marker, backup: backup, target: target)
+        print("SNOOPY_ROLLBACK_TEST: target=\(target.path) backup=\(backup.path) marker=\(marker.path)")
+        fflush(stdout)
+    }
+
     // MARK: - Development / test mode
 
     /// SNOOPY_UPDATE_CHECK=1 prints the check result; SNOOPY_UPDATE_AUTO=1 installs immediately.
@@ -264,18 +368,15 @@ final class UpdateChecker {
         let env = ProcessInfo.processInfo.environment
         guard env["SNOOPY_UPDATE_CHECK"] == "1" || env["SNOOPY_UPDATE_AUTO"] == "1" else { return }
         let auto = env["SNOOPY_UPDATE_AUTO"] == "1"
-        var request = URLRequest(url: URL(string: "https://api.github.com/repos/\(UpdateChecker.repo)/releases/latest")!)
-        request.setValue("Snoopy/\(currentVersion) (macOS)", forHTTPHeaderField: "User-Agent")
-        request.timeoutInterval = 15
-        URLSession.shared.dataTask(with: request) { [weak self] data, _, _ in
+        URLSession.shared.dataTask(with: Self.latestRequest()) { [weak self] data, _, _ in
             guard let self else { return }
-            guard let data, let release = ReleaseInfo.parse(data) else {
+            guard let data, let release = Self.parseLatest(data) else {
                 print("SNOOPY_UPDATE: parse failed")
                 fflush(stdout)
                 return
             }
             let newer = ReleaseInfo.isVersion(release.version, newerThan: self.currentVersion)
-            print("SNOOPY_UPDATE: current=\(self.currentVersion) latest=\(release.version) newer=\(newer) zip=\(release.zipURL.lastPathComponent)")
+            print("SNOOPY_UPDATE: current=\(self.currentVersion) latest=\(release.version) newer=\(newer) zip=\(release.zipURL.lastPathComponent) channel=\(SettingsStore.shared.updateChannel.rawValue)")
             fflush(stdout)
             guard auto, newer else { return }
             DispatchQueue.main.async { self.install(release, silent: true) }

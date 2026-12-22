@@ -9,15 +9,19 @@ final class HUDModel: ObservableObject {
     @Published var hint: String?
     @Published var elapsed: String?
     @Published var languageBadge: String?
+    @Published var level: Float = 0
+    @Published var opacity: Double = SettingsStore.shared.hudOpacity
+    @Published var fontSize: Double = SettingsStore.shared.hudFontSize
 }
 
-/// Minimal floating pill that shows live dictation text above the Dock.
+/// Minimal floating pill that shows live dictation text above the Dock (or top / near the cursor).
 final class HUDController {
     private let model = HUDModel()
     private var panel: NSPanel?
     private var hostingView: NSHostingView<HUDView>?
     private var hideWork: DispatchWorkItem?
     private var layoutWork: DispatchWorkItem?
+    private var settingsObserver: NSObjectProtocol?
 
     init() {
         let host = NSHostingView(rootView: HUDView(model: model))
@@ -42,6 +46,14 @@ final class HUDController {
         panel.contentView = host
         panel.alphaValue = 0
         self.panel = panel
+
+        settingsObserver = NotificationCenter.default.addObserver(forName: SettingsStore.didChange, object: nil, queue: .main) { [weak self] _ in
+            guard let self else { return }
+            let store = SettingsStore.shared
+            if self.model.opacity != store.hudOpacity { self.model.opacity = store.hudOpacity }
+            if self.model.fontSize != store.hudFontSize { self.model.fontSize = store.hudFontSize }
+            if self.panel?.isVisible == true { self.scheduleLayout() }
+        }
     }
 
     // MARK: - Public states
@@ -68,6 +80,7 @@ final class HUDController {
         model.tailText = ""
         model.elapsed = nil
         model.languageBadge = nil
+        model.level = 0
         model.hint = hint
         present()
         scheduleHide(after: 2.6)
@@ -78,6 +91,7 @@ final class HUDController {
         model.listening = false
         model.processing = true
         model.hint = nil
+        model.level = 0
         present()
     }
 
@@ -89,6 +103,7 @@ final class HUDController {
         model.tailText = ""
         model.elapsed = nil
         model.languageBadge = nil
+        model.level = 0
         model.hint = nil
         present()
         scheduleHide(after: 1.0)
@@ -112,11 +127,19 @@ final class HUDController {
         if let panel, panel.isVisible { scheduleLayout() }
     }
 
+    /// Smoothed microphone level 0...1 for the mini level meter.
+    func setLevel(_ value: Float) {
+        guard model.listening else { return }
+        if abs(model.level - value) < 0.015 { return }
+        model.level = value
+    }
+
     func hideNow() {
         hideWork?.cancel()
         layoutWork?.cancel()
         model.elapsed = nil
         model.languageBadge = nil
+        model.level = 0
         panel?.alphaValue = 0
         panel?.orderOut(nil)
     }
@@ -153,11 +176,23 @@ final class HUDController {
         guard let panel, let host = hostingView else { return }
         host.layoutSubtreeIfNeeded()
         var size = host.fittingSize
-        size.width = min(max(size.width, 150), 620)
-        size.height = min(max(size.height, 40), 200)
+        size.width = min(max(size.width, 150), 640)
+        size.height = min(max(size.height, 40), 220)
         let screen = NSScreen.main ?? NSScreen.screens.first
         let vf = screen?.visibleFrame ?? NSRect(x: 0, y: 0, width: 1440, height: 900)
-        let frame = NSRect(x: vf.midX - size.width / 2, y: vf.minY + 78, width: size.width, height: size.height)
+        let origin: NSPoint
+        switch SettingsStore.shared.hudPosition {
+        case .bottom:
+            origin = NSPoint(x: vf.midX - size.width / 2, y: vf.minY + 78)
+        case .top:
+            origin = NSPoint(x: vf.midX - size.width / 2, y: vf.maxY - size.height - 16)
+        case .cursor:
+            let mouse = NSEvent.mouseLocation
+            let x = min(max(mouse.x + 16, vf.minX + 8), vf.maxX - size.width - 8)
+            let y = min(max(mouse.y - size.height / 2, vf.minY + 8), vf.maxY - size.height - 8)
+            origin = NSPoint(x: x, y: y)
+        }
+        let frame = NSRect(origin: origin, size: size)
         if panel.frame != frame {
             panel.setFrame(frame, display: true)
         }
@@ -187,12 +222,19 @@ struct HUDView: View {
     @ObservedObject var model: HUDModel
     @State private var pulse = false
 
+    private var fontScale: CGFloat { CGFloat(model.fontSize / 15.0) }
+
     var body: some View {
         HStack(alignment: .center, spacing: 10) {
-            Circle()
-                .fill(Color.white)
-                .frame(width: 7, height: 7)
-                .opacity(model.listening ? (pulse ? 0.95 : 0.3) : 0.3)
+            HStack(alignment: .center, spacing: 2.5) {
+                Circle()
+                    .fill(Color.white)
+                    .frame(width: 7, height: 7)
+                    .opacity(model.listening ? (pulse ? 0.95 : 0.3) : 0.3)
+                if model.listening {
+                    levelBars
+                }
+            }
 
             content
 
@@ -214,7 +256,7 @@ struct HUDView: View {
         .frame(maxWidth: 560, alignment: .leading)
         .background(
             RoundedRectangle(cornerRadius: 21, style: .continuous)
-                .fill(Color(red: 0.08, green: 0.08, blue: 0.09).opacity(0.93))
+                .fill(Color(red: 0.08, green: 0.08, blue: 0.09).opacity(model.opacity))
                 .overlay(
                     RoundedRectangle(cornerRadius: 21, style: .continuous)
                         .stroke(Color.white.opacity(0.08), lineWidth: 1)
@@ -234,16 +276,30 @@ struct HUDView: View {
         }
     }
 
+    private var levelBars: some View {
+        let level = CGFloat(max(0, min(1, model.level)))
+        let factors: [CGFloat] = [0.55, 1.0, 0.75, 0.45]
+        return HStack(alignment: .center, spacing: 1.5) {
+            ForEach(0..<4, id: \.self) { index in
+                Capsule()
+                    .fill(Color.white.opacity(0.75))
+                    .frame(width: 2, height: max(3, 3 + level * 13 * factors[index]))
+            }
+        }
+        .frame(height: 16, alignment: .center)
+        .animation(.linear(duration: 0.06), value: model.level)
+    }
+
     @ViewBuilder
     private var content: some View {
         if let hint = model.hint {
             Text(hint)
-                .font(.system(size: 13.5))
+                .font(.system(size: 13.5 * fontScale))
                 .foregroundStyle(.white.opacity(0.75))
                 .lineLimit(2)
         } else if model.stableText.isEmpty && model.tailText.isEmpty {
             Text(model.processing ? "…" : "Tinglayapman…")
-                .font(.system(size: 14))
+                .font(.system(size: 14 * fontScale))
                 .foregroundStyle(.white.opacity(0.55))
         } else {
             (
@@ -251,7 +307,7 @@ struct HUDView: View {
                 + Text(model.tailText.isEmpty ? "" : (model.stableText.isEmpty ? "" : " ") + model.tailText)
                     .foregroundColor(.white.opacity(0.55))
             )
-            .font(.system(size: 15, weight: .regular))
+            .font(.system(size: 15 * fontScale, weight: .regular))
             .lineLimit(3)
             .multilineTextAlignment(.leading)
             .frame(maxWidth: 500, alignment: .leading)

@@ -28,7 +28,7 @@ done
 # 1. Rust engine (universal static lib: arm64 + x86_64)
 if [ ! -f "$ENGINE_LIB" ] || [ "${REBUILD_ENGINE:-0}" = "1" ]; then
   echo "Building tinyasr engine (arm64 + x86_64)..."
-  rustup target add x86_64-apple-darwin >/dev/null 2>&1 || true
+  rustup target add aarch64-apple-darwin x86_64-apple-darwin >/dev/null 2>&1 || true
   (cd "$ENGINE" && cargo build --release --features c-api --target aarch64-apple-darwin)
   (cd "$ENGINE" && cargo build --release --features c-api --target x86_64-apple-darwin)
   mkdir -p "$ENGINE/target/universal/release"
@@ -90,5 +90,20 @@ if [ "$INSTALL" = "1" ]; then
   rm -rf /Applications/Snoopy.app
   cp -R "$APP" /Applications/Snoopy.app
   echo "Installed: /Applications/Snoopy.app"
+  # CLI: `snoopy transcribe <file>` (symlink to the main binary, CLI mode is selected by argv)
+  CLI_LINKED=0
+  for bin_dir in /opt/homebrew/bin /usr/local/bin; do
+    if [ -d "$bin_dir" ] && [ -w "$bin_dir" ]; then
+      ln -sf /Applications/Snoopy.app/Contents/MacOS/Snoopy "$bin_dir/snoopy"
+      echo "CLI: $bin_dir/snoopy"
+      CLI_LINKED=1
+      break
+    fi
+  done
+  if [ "$CLI_LINKED" = "0" ]; then
+    mkdir -p "$HOME/.local/bin"
+    ln -sf /Applications/Snoopy.app/Contents/MacOS/Snoopy "$HOME/.local/bin/snoopy"
+    echo "CLI: $HOME/.local/bin/snoopy (PATH ga qoʻshing)"
+  fi
 fi
 echo "Built: $APP ($(lipo -archs "$BIN" 2>/dev/null || true))"

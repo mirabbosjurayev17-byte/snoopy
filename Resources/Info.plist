@@ -28,5 +28,21 @@
 	<true/>
 	<key>NSMicrophoneUsageDescription</key>
 	<string>Snoopy ovozingizni matnga aylantiradi. Ovoz faqat shu Mac’da qayta ishlanadi.</string>
+	<key>CFBundleDocumentTypes</key>
+	<array>
+		<dict>
+			<key>CFBundleTypeName</key>
+			<string>Audio or video</string>
+			<key>CFBundleTypeRole</key>
+			<string>Viewer</string>
+			<key>LSHandlerRank</key>
+			<string>Alternate</string>
+			<key>LSItemContentTypes</key>
+			<array>
+				<string>public.audio</string>
+				<string>public.movie</string>
+			</array>
+		</dict>
+	</array>
 </dict>
 </plist>
