@@ -5,9 +5,6 @@ enum SnoopyMain {
     static var delegate: AppDelegate?
 
     static func main() {
-        if CLI.shouldRun(CommandLine.arguments) {
-            exit(CLI.run(Array(CommandLine.arguments.dropFirst())))
-        }
         let app = NSApplication.shared
         let d = AppDelegate()
         delegate = d
@@ -35,8 +32,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             UpdateChecker.shared.runEnvTestIfRequested()
         } else if let path = env["SNOOPY_SELFTEST_AUDIO"] {
             AppState.shared.runSelfTest(path: path)
-        } else if let path = env["SNOOPY_SELFTEST_FILE"] {
-            AppState.shared.runFileSelfTest(path: path)
         } else if let seconds = env["SNOOPY_SELFTEST_RECORD"].flatMap(Double.init) {
             AppState.shared.runMicTest(seconds: seconds)
         } else if env["SNOOPY_SMOKE"] == "1" {
@@ -70,13 +65,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             }
         } else {
             UpdateChecker.shared.startPeriodicChecks()
-        }
-    }
-
-    /// Files dropped onto the app icon / opened with Snoopy → transcribe.
-    func application(_ application: NSApplication, open urls: [URL]) {
-        for url in urls where !url.hasDirectoryPath {
-            AppState.shared.transcribeFile(url: url)
         }
     }
 

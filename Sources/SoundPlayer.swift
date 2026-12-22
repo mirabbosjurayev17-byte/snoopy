@@ -1,36 +1,31 @@
 import AppKit
 import Foundation
 
-/// Soft chimes for recording start/stop.
+/// Soft start/stop chimes in several selectable styles.
 final class SoundPlayer {
     static let shared = SoundPlayer()
+    private var current: NSSound?
 
-    private var startSound: NSSound?
-    private var stopSound: NSSound?
+    func playStart() { play("start") }
+    func playStop() { play("stop") }
 
-    private init() {
-        startSound = load("start")
-        stopSound = load("stop")
-        startSound?.volume = 0.75
-        stopSound?.volume = 0.7
+    /// Plays start then stop so the user can hear the selected style.
+    func preview() {
+        play("start", force: true)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.42) { [weak self] in
+            self?.play("stop", force: true)
+        }
     }
 
-    private func load(_ name: String) -> NSSound? {
-        let url = Bundle.main.url(forResource: name, withExtension: "wav", subdirectory: "sounds")
-            ?? Bundle.main.url(forResource: name, withExtension: "wav")
-        guard let url else { return nil }
-        return NSSound(contentsOf: url, byReference: false)
-    }
-
-    func playStart() {
-        guard SettingsStore.shared.soundEnabled else { return }
-        startSound?.stop()
-        startSound?.play()
-    }
-
-    func playStop() {
-        guard SettingsStore.shared.soundEnabled else { return }
-        stopSound?.stop()
-        stopSound?.play()
+    private func play(_ part: String, force: Bool = false) {
+        if !force && !SettingsStore.shared.soundEnabled { return }
+        let style = SettingsStore.shared.soundStyle.rawValue
+        let url = Bundle.main.url(forResource: "\(style)_\(part)", withExtension: "wav", subdirectory: "sounds")
+            ?? Bundle.main.url(forResource: "\(style)_\(part)", withExtension: "wav")
+        guard let url, let sound = NSSound(contentsOf: url, byReference: false) else { return }
+        sound.volume = 0.85
+        current?.stop()
+        current = sound
+        sound.play()
     }
 }

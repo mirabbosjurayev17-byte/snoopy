@@ -52,6 +52,19 @@ enum HUDPosition: String, CaseIterable {
     }
 }
 
+enum SoundStyle: String, CaseIterable {
+    case soft, bell, tick, pop
+
+    var title: String {
+        switch self {
+        case .soft: return "Yumshoq (marimba)"
+        case .bell: return "Qoʻngʻiroq"
+        case .tick: return "Minimal (tik)"
+        case .pop: return "Pop"
+        }
+    }
+}
+
 enum UpdateChannel: String, CaseIterable {
     case stable, beta
 
@@ -76,6 +89,7 @@ final class SettingsStore {
             "phrases": "",
             "replacements": "",
             "soundEnabled": true,
+            "soundStyle": SoundStyle.soft.rawValue,
             "hapticEnabled": true,
             "smartFormatting": true,
             "fastMode": false,
@@ -123,6 +137,11 @@ final class SettingsStore {
     var soundEnabled: Bool {
         get { defaults.bool(forKey: "soundEnabled") }
         set { defaults.set(newValue, forKey: "soundEnabled"); notify() }
+    }
+
+    var soundStyle: SoundStyle {
+        get { SoundStyle(rawValue: defaults.string(forKey: "soundStyle") ?? "") ?? .soft }
+        set { defaults.set(newValue.rawValue, forKey: "soundStyle"); notify() }
     }
 
     var hapticEnabled: Bool {

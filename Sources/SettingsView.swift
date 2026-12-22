@@ -14,7 +14,6 @@ final class WindowModel: ObservableObject {
 
 struct MainWindowView: View {
     @ObservedObject var windowModel: WindowModel
-    @State private var isTargeted = false
 
     var body: some View {
         VStack(spacing: 0) {
@@ -39,34 +38,6 @@ struct MainWindowView: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
         .frame(width: 560, height: 760)
-        .overlay(alignment: .bottom) {
-            if isTargeted {
-                Text("Audio/video faylni transkripsiya qilish uchun tashlang")
-                    .font(.system(size: 12, weight: .medium))
-                    .padding(.horizontal, 14)
-                    .padding(.vertical, 7)
-                    .background(Capsule().fill(Color.accentColor.opacity(0.92)))
-                    .foregroundStyle(.white)
-                    .padding(.bottom, 14)
-            }
-        }
-        .onDrop(of: [UTType.fileURL], isTargeted: $isTargeted) { providers in
-            guard let provider = providers.first,
-                  provider.hasItemConformingToTypeIdentifier(UTType.fileURL.identifier) else { return false }
-            provider.loadItem(forTypeIdentifier: UTType.fileURL.identifier, options: nil) { item, _ in
-                var url: URL?
-                if let data = item as? Data {
-                    url = URL(dataRepresentation: data, relativeTo: nil)
-                } else if let u = item as? URL {
-                    url = u
-                } else if let s = item as? String {
-                    url = URL(string: s)
-                }
-                guard let url else { return }
-                DispatchQueue.main.async { AppState.shared.transcribeFile(url: url) }
-            }
-            return true
-        }
     }
 }
 
@@ -78,6 +49,7 @@ struct SettingsView: View {
     @State private var phrases: String = SettingsStore.shared.phrases
     @State private var replacements: String = SettingsStore.shared.replacements
     @State private var soundEnabled: Bool = SettingsStore.shared.soundEnabled
+    @State private var soundStyle: SoundStyle = SettingsStore.shared.soundStyle
     @State private var hapticEnabled: Bool = SettingsStore.shared.hapticEnabled
     @State private var smartFormatting: Bool = SettingsStore.shared.smartFormatting
     @State private var fastMode: Bool = SettingsStore.shared.fastMode
@@ -131,6 +103,7 @@ struct SettingsView: View {
     private var phrasesBinding: Binding<String> { Binding(get: { phrases }, set: { phrases = $0; SettingsStore.shared.phrases = $0 }) }
     private var replacementsBinding: Binding<String> { Binding(get: { replacements }, set: { replacements = $0; SettingsStore.shared.replacements = $0 }) }
     private var soundBinding: Binding<Bool> { Binding(get: { soundEnabled }, set: { soundEnabled = $0; SettingsStore.shared.soundEnabled = $0 }) }
+    private var soundStyleBinding: Binding<SoundStyle> { Binding(get: { soundStyle }, set: { soundStyle = $0; SettingsStore.shared.soundStyle = $0 }) }
     private var hapticBinding: Binding<Bool> { Binding(get: { hapticEnabled }, set: { hapticEnabled = $0; SettingsStore.shared.hapticEnabled = $0 }) }
     private var smartBinding: Binding<Bool> { Binding(get: { smartFormatting }, set: { smartFormatting = $0; SettingsStore.shared.smartFormatting = $0 }) }
     private var fastBinding: Binding<Bool> { Binding(get: { fastMode }, set: { fastMode = $0; SettingsStore.shared.fastMode = $0 }) }
@@ -249,6 +222,20 @@ struct SettingsView: View {
     private var soundSection: some View {
         section("Ovoz, tebranish va formatlash") {
             toggleRow("Ovozli signal (yozuv boshi va oxiri)", isOn: soundBinding)
+            HStack(spacing: 10) {
+                Text("Signal turi").font(.system(size: 12.5))
+                Picker("", selection: soundStyleBinding) {
+                    ForEach(SoundStyle.allCases, id: \.self) { style in
+                        Text(style.title).tag(style)
+                    }
+                }
+                .pickerStyle(.menu)
+                .labelsHidden()
+                .frame(width: 170)
+                Button("Tinglash") { SoundPlayer.shared.preview() }
+                    .buttonStyle(.link)
+                    .font(.system(size: 12))
+            }
             toggleRow("Tebranish (trackpad)", isOn: hapticBinding)
             toggleRow("Ovozli buyruqlar va smart formatlash", isOn: smartBinding)
             Text("«vergul», «nuqta», «yangi qator», «oʻchir», raqamlar («ikki yuz ellik ming» → 250 000).")

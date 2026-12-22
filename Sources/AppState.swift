@@ -16,7 +16,6 @@ final class AppState {
 
     private(set) var isRecording = false
     private(set) var isLocked = false
-    private(set) var isTranscribingFile = false
     private(set) var recentErrors: [String] = []
     private var pressTime: Date?
     private var pendingRelease = false
@@ -419,65 +418,6 @@ final class AppState {
         }
     }
 
-    // MARK: - File transcription
-
-    func transcribeFile(url: URL) {
-        guard !isRecording else {
-            hud.showHint("Avval yozuvni toʻxtating")
-            return
-        }
-        guard !isTranscribingFile else {
-            hud.showHint("Fayl allaqachon transkripsiya qilinmoqda")
-            return
-        }
-        isTranscribingFile = true
-        hud.showHint("Fayl: \(url.lastPathComponent)…")
-        let settings = SettingsStore.shared
-        let mode = PowerSource.effectiveMode(fastMode: settings.fastMode, powerSaver: settings.powerSaver)
-        let language = settings.language
-        let phrases = settings.phraseList
-        let replacements = settings.replacements
-        let smart = settings.smartFormatting
-        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
-            do {
-                let result = try FileTranscriber.transcribe(
-                    url: url, language: language, phrases: phrases, replacements: replacements,
-                    beam: mode.beam, smartFormatting: smart
-                ) { position in
-                    DispatchQueue.main.async {
-                        self?.hud.showHint("Fayl: \(url.lastPathComponent) — \(Int(position))s")
-                    }
-                }
-                DispatchQueue.main.async {
-                    guard let self else { return }
-                    self.isTranscribingFile = false
-                    self.lastText = result.text
-                    self.store.addHistory(result.text, source: "file")
-                    TextInserter.copyToClipboard(result.text)
-                    self.hud.showHint("Fayl tayyor — clipboard va Tarixda (\(Int(result.duration))s)")
-                    SnoopyLog.info("file transcribed: duration=\(Int(result.duration))s chars=\(result.text.count) lang=\(result.language)")
-                }
-            } catch {
-                DispatchQueue.main.async {
-                    guard let self else { return }
-                    self.isTranscribingFile = false
-                    self.recordError("file: \(error.localizedDescription)")
-                    self.hud.showHint("Fayl xatosi: \(error.localizedDescription)")
-                }
-            }
-        }
-    }
-
-    func chooseAndTranscribeFile() {
-        let panel = NSOpenPanel()
-        panel.title = "Audio yoki video faylni tanlang"
-        panel.allowsMultipleSelection = false
-        panel.canChooseDirectories = false
-        panel.allowedContentTypes = [.audio, .movie]
-        guard panel.runModal() == .OK, let url = panel.url else { return }
-        transcribeFile(url: url)
-    }
-
     // MARK: - Clipboard helpers
 
     func copyLast() {
@@ -594,30 +534,4 @@ final class AppState {
         }
     }
 
-    /// File transcription self test: SNOOPY_SELFTEST_FILE=/path/file
-    func runFileSelfTest(path: String) {
-        selfTest = true
-        let url = URL(fileURLWithPath: path)
-        let settings = SettingsStore.shared
-        let mode = PowerSource.effectiveMode(fastMode: settings.fastMode, powerSaver: settings.powerSaver)
-        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
-            do {
-                let result = try FileTranscriber.transcribe(
-                    url: url, language: settings.language, phrases: settings.phraseList,
-                    replacements: settings.replacements, beam: mode.beam, smartFormatting: settings.smartFormatting
-                )
-                DispatchQueue.main.async {
-                    self?.hud.showDone(result.text)
-                    print("SNOOPY_SELFTEST_FILE: lang=\(result.language) duration=\(String(format: "%.1f", result.duration))s elapsed=\(String(format: "%.1f", result.elapsed))s")
-                    print("SNOOPY_SELFTEST_FILE_TEXT: \(result.text)")
-                    fflush(stdout)
-                }
-            } catch {
-                DispatchQueue.main.async {
-                    print("SNOOPY_SELFTEST_FILE_ERROR: \(error.localizedDescription)")
-                    fflush(stdout)
-                }
-            }
-        }
-    }
 }

@@ -1,6 +1,5 @@
 import AppKit
 import SwiftUI
-import UniformTypeIdentifiers
 
 final class PopoverModel: ObservableObject {
     @Published var isRecording = false
@@ -11,7 +10,6 @@ struct PopoverView: View {
     @ObservedObject var model: PopoverModel
     @ObservedObject var store = TranscriptStore.shared
     let onClose: () -> Void
-    @State private var isTargeted = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -90,37 +88,6 @@ struct PopoverView: View {
                 }
             }
 
-            VStack(spacing: 5) {
-                Image(systemName: "arrow.down.doc")
-                    .font(.system(size: 15))
-                    .foregroundStyle(.secondary)
-                Text("Audio/video faylni bu yerga tashlang")
-                    .font(.system(size: 11.5))
-                    .foregroundStyle(.secondary)
-                Button("Fayl tanlash…") {
-                    AppState.shared.chooseAndTranscribeFile()
-                    onClose()
-                }
-                .buttonStyle(.link)
-                .font(.system(size: 11.5))
-            }
-            .frame(maxWidth: .infinity)
-            .padding(.vertical, 12)
-            .background(
-                RoundedRectangle(cornerRadius: 10, style: .continuous)
-                    .fill(Color.primary.opacity(isTargeted ? 0.07 : 0.02))
-            )
-            .overlay(
-                RoundedRectangle(cornerRadius: 10, style: .continuous)
-                    .strokeBorder(
-                        isTargeted ? Color.accentColor : Color.primary.opacity(0.18),
-                        style: StrokeStyle(lineWidth: 1, dash: [4])
-                    )
-            )
-            .onDrop(of: [UTType.fileURL], isTargeted: $isTargeted) { providers in
-                handleDrop(providers)
-            }
-
             Divider().opacity(0.5)
 
             HStack(spacing: 14) {
@@ -156,26 +123,5 @@ struct PopoverView: View {
         }
         .padding(14)
         .frame(width: 330)
-    }
-
-    private func handleDrop(_ providers: [NSItemProvider]) -> Bool {
-        guard let provider = providers.first,
-              provider.hasItemConformingToTypeIdentifier(UTType.fileURL.identifier) else { return false }
-        provider.loadItem(forTypeIdentifier: UTType.fileURL.identifier, options: nil) { item, _ in
-            var url: URL?
-            if let data = item as? Data {
-                url = URL(dataRepresentation: data, relativeTo: nil)
-            } else if let u = item as? URL {
-                url = u
-            } else if let s = item as? String {
-                url = URL(string: s)
-            }
-            guard let url else { return }
-            DispatchQueue.main.async {
-                AppState.shared.transcribeFile(url: url)
-                onClose()
-            }
-        }
-        return true
     }
 }

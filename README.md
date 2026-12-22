@@ -10,7 +10,6 @@ Dvigatel: [tinyasr](https://github.com/dkaraush/tinyasr) (fork: `mirabbosjurayev
 - **Interaktiv onboarding**: birinchi ishga tushirishda 3 qadam — hotkey, ruxsatlar (jonli holat), test maydoni.
 - **Live matn**: suzuvchi minimal pill (HUD) matnni, yozuv vaqtini (0:12, 1:45…), aniqlangan tilni (`UZ/RU`, `EN`) va mikrofon sathini koʻrsatadi. Joylashuv (past/tepa/kursor yonida), shaffoflik va shrift sozlanadi; toʻliq ekran ilovalarda ham koʻrinadi.
 - **Mikrofon tanlash**: CoreAudio (AUHAL/IOProc) orqali tizim default yoki aniq qurilma (MacBook mikrofoni / Bluetooth naushnik); 8 kHz BT mikrofon muammosi hal.
-- **Fayl transkripsiyasi**: audio/video faylni oynaga yoki popover'ga tashlash, «Open With → Snoopy», yoki CLI: `snoopy transcribe <fayl> [--lang auto] [--copy] [--history] [--json]`. ffmpeg boʻlsa u orqali (ogg/opus ham), boʻlmasa AVFoundation bilan; tilni tinylid aniqlaydi; natija clipboard va Tarixga tushadi.
 - **Matn yoʻqolmaydi**: har bir yangilanish `~/Library/Application Support/Snoopy/current.txt` jurnaliga yozib boriladi (≤0.35 s kechikish). Ilova yiqilsa, mikrofon uzilsa yoki yozuv uzilsa — keyingi ishga tushishda matn avtomatik tiklanadi va Tarixga qoʻshiladi. `Esc` bilan bekor qilinganda ham matn tarixda qoladi.
 - **Tarix oynasi (v2)**: oxirgi 50 ta matn — sana/vaqt, sevimlilar, teglar, «Bugun/Hafta/Sevimlilar» filtrlari, qidiruv, nusxalash, oʻchirish, `.txt`/`.md`/`.json` eksport, N kundan keyin avto-tozalash. Xavfsiz (parol) maydonlardan matn saqlanmaydi.
 - **Paste ishonchliligi**: Cmd+V (AX orqali tekshiriladi) → Accessibility API bilan toʻgʻridan-toʻgʻri kiritish → Unicode yozib chiqish fallback'i (terminal/Electron uchun). Matn clipboard'da ham qoladi.
@@ -20,8 +19,8 @@ Dvigatel: [tinyasr](https://github.com/dkaraush/tinyasr) (fork: `mirabbosjurayev
 - **Lugʻat**: context biasing uchun soʻzlar + aniq almashtirish qoidalari (`odov = Odoo`, `snupi = Snoopy`, har bir qatorda `notoʻgʻri = toʻgʻri`).
 - **Ovozli buyruqlar va smart formatlash**: «vergul», «nuqta», «yangi qator», «yangi paragraf», «oʻchir» (oxirgi soʻz), «scratch that» (oxirgi gap), raqamlar («ikki yuz ellik ming» → 250 000, «двести пятьдесят тысяч» → 250 000), filler/takrorlarni tozalash.
 - **AI tozalash (lokal, ixtiyoriy)**: kichik Qwen2.5-0.5B-Instruct Q4 (~490 MB) + `llama-completion`; modelni sozlamalardan yuklab olish mumkin. Xavfsizlik tekshiruvi natijani rad etsa, asl matn qoladi.
-- **Ovoz va tebranish**: yozuv boshi/oxirida yumshoq chime va trackpad tebranishi (sozlamada oʻchirish mumkin).
-- **Menu bar popover**: ikonkaga bossang — «Yozish» tugmasi, til almashtirish, oxirgi 3 matn, fayl drop zonasi, sozlamalar/tarix/yangilanish.
+- **Ovoz va tebranish**: yozuv boshi/oxirida chime (4 xil uslub: Yumshoq, Qoʻngʻiroq, Minimal, Pop — «Tinglash» bilan) va trackpad tebranishi.
+- **Menu bar popover**: ikonkaga bossang — «Yozish» tugmasi, til almashtirish, oxirgi 3 matn, sozlamalar/tarix/yangilanish.
 - **Uzluksizlik**: mikrofon uzilishi/qurilma almashishida audio dvigatel avtomatik qayta ishga tushadi (watchdog); 6 daqiqadan oshsa yozuv xavfsiz yakunlanadi.
 - **Secure Input**: parol maydoni kabi xavfsiz maydonlarda global hotkey ishlamasligi HUD va menu bar (`lock.fill`) orqali bildiriladi; yozuv xavfsiz yakunlanadi, matn saqlanmaydi.
 - **Sozlamalar**: minimal oyna — klaviatura, til, mikrofon, HUD, ovoz/tebranish/formatlash, tezlik/quvvat, lugʻat, AI tozalash, tizim (Launch at Login, tarix saqlash muddati, ruxsatlar), yangilanish kanali.
@@ -84,19 +83,6 @@ tinyasr yangilanishini olish:
 
 Fn tugmasini tanlasangiz: System Settings → Keyboard → «Press 🌐 key to» → **Do Nothing** qilib qoʻyish **shart** (aks holda Globe tugmasi emoji oynasini ochadi, fokusni oladi va matn paste boʻlmaydi). Sozlamalarda bu holat haqida ogohlantirish chiqadi. Ishonchli variant — Oʻng `⌥` (default).
 
-### Fayl transkripsiyasi va CLI
-
-- Audio/video faylni **oynaga** yoki **menu bar popover'iga** tashlang → matn clipboard va Tarixga tushadi.
-- Yoki Finder'da faylni «Open With → Snoopy» qiling.
-- Yoki terminalda (oʻrnatishdan keyin `/opt/homebrew/bin/snoopy` yoki `~/.local/bin/snoopy` symlink yaratiladi):
-
-```bash
-snoopy transcribe voice.ogg --lang auto --copy --history
-snoopy transcribe meeting.m4a --json > meeting.json
-```
-
-Formatlar: ffmpeg mavjud boʻlsa deyarli hamma narsa (m4a, mp3, wav, ogg/opus, mp4, mov…); boʻlmasa AVFoundation (m4a/mp3/wav/mp4/mov/aiff…). Til `auto` boʻlsa tinylid aniqlaydi.
-
 ### AI tozalash (lokal, ixtiyoriy)
 
 Sozlamalar → «AI tozalash» toggle'i + «Modelni yuklab olish (~490 MB)» (Qwen2.5-0.5B-Instruct Q4, `llama-completion` orqali). Model `~/Library/Application Support/Snoopy/models/` da saqlanadi; internet faqat yuklab olishda kerak. Natija xavfsizlik tekshiruvidan oʻtmasa (juda qisqa/uzun yoki soʻzlar mos kelmasa), asl matn qoladi.
@@ -114,7 +100,7 @@ tccutil reset Accessibility com.abbos.snoopy
 - **Til**: Avtomatik (default, tinylid) / Aralash (oʻzbek + rus + ingliz) / Oʻzbekcha (lotin) / Oʻzbekcha (kirill) / English
 - **Mikrofon**: Tizim default yoki aniq qurilma (MacBook mikrofoni, Bluetooth naushnik…)
 - **HUD**: joylashuv (pastda / tepada / kursor yonida), shaffoflik, shrift oʻlchami
-- **Ovoz, tebranish va formatlash**: ovozli signal, trackpad tebranishi, ovozli buyruqlar + smart formatlash
+- **Ovoz, tebranish va formatlash**: ovozli signal + signal turi (Yumshoq / Qoʻngʻiroq / Minimal / Pop, «Tinglash»), trackpad tebranishi, ovozli buyruqlar + smart formatlash
 - **Tezlik va quvvat**: Tez rejim (`beam 1`), batareyada tejamkor rejim (`low_cpu` + `beam 1`)
 - **Lugʻat**: kontekst soʻzlari (vergul bilan) + almashtirish qoidalari (har bir qatorda `notoʻgʻri = toʻgʻri`)
 - **AI tozalash**: lokal Qwen 0.5B modelini yuklab olish/oʻchirish
@@ -221,7 +207,6 @@ SNOOPY_SELFTEST_RECORD=5 ./Snoopy.app/Contents/MacOS/Snoopy
 # Oynalarni ochib ko'rish: SNOOPY_OPEN_WINDOW=settings|history|diagnostics|popover
 # Yangilanish testi: SNOOPY_UPDATE_CHECK=1 / SNOOPY_UPDATE_AUTO=1
 # Login item testi: SNOOPY_LOGIN_TEST=1
-# Fayl transkripsiyasi selftest: SNOOPY_SELFTEST_FILE=/path/file
 # AI tozalash selftest: SNOOPY_SELFTEST_AI=1 (aiCleanupEnabled yoniq bo'lsin)
 # Rollback helper testi: SNOOPY_ROLLBACK_TEST=1
 ```

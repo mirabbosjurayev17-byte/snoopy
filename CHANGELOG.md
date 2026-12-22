@@ -1,5 +1,10 @@
 # Snoopy changelog
 
+## 0.4.0 — 2026-12-22
+
+- **Public versiyadan fayl transkripsiyasi va CLI olib tashlandi**: `snoopy transcribe`, «Open With → Snoopy», fayl drop zonasi, `snoopy` CLI symlink, `FileTranscriber`/`CLI` kodlari — yoʻq.
+- **Yangi SFX variantlari**: 4 xil signal uslubi — «Yumshoq (marimba)», «Qoʻngʻiroq», «Minimal (tik)», «Pop»; Sozlamalarda «Signal turi» tanlash va «Tinglash» tugmasi.
+
 ## 0.3.1 — 2026-12-22
 
 - CLI: `snoopy transcribe` va `snoopy version` symlink orqali boshqa papkadan chaqirilganda ham ishlaydi (real executable path orqali model/Info.plist topiladi)

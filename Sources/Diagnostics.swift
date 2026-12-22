@@ -53,7 +53,6 @@ enum Diagnostics {
         for d in AudioDevices.inputs() {
             lines.append("  Device: \(d.name) [\(d.uid)] \(Int(d.sampleRate)) Hz \(d.channels) ch")
         }
-        lines.append("  ffmpeg: \(FileTranscriber.findFFmpeg() ?? "missing (AVFoundation fallback)")")
         lines.append("")
 
         lines.append("Models:")

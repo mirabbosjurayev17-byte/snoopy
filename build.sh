@@ -90,20 +90,5 @@ if [ "$INSTALL" = "1" ]; then
   rm -rf /Applications/Snoopy.app
   cp -R "$APP" /Applications/Snoopy.app
   echo "Installed: /Applications/Snoopy.app"
-  # CLI: `snoopy transcribe <file>` (symlink to the main binary, CLI mode is selected by argv)
-  CLI_LINKED=0
-  for bin_dir in /opt/homebrew/bin /usr/local/bin; do
-    if [ -d "$bin_dir" ] && [ -w "$bin_dir" ]; then
-      ln -sf /Applications/Snoopy.app/Contents/MacOS/Snoopy "$bin_dir/snoopy"
-      echo "CLI: $bin_dir/snoopy"
-      CLI_LINKED=1
-      break
-    fi
-  done
-  if [ "$CLI_LINKED" = "0" ]; then
-    mkdir -p "$HOME/.local/bin"
-    ln -sf /Applications/Snoopy.app/Contents/MacOS/Snoopy "$HOME/.local/bin/snoopy"
-    echo "CLI: $HOME/.local/bin/snoopy (PATH ga qoʻshing)"
-  fi
 fi
 echo "Built: $APP ($(lipo -archs "$BIN" 2>/dev/null || true))"
