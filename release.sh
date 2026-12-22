@@ -79,10 +79,13 @@ if [ "$PUBLISH" = "1" ]; then
     fi
     echo "**SHA256:** \`$SHA\`"
   } > "$NOTES_FILE"
-  EXTRA=()
-  if [ "$BETA" = "1" ]; then EXTRA+=(--prerelease); fi
-  gh release create "v$VERSION" dist/Snoopy.zip dist/Snoopy.zip.sha256 \
-    --title "Snoopy $VERSION$([ "$BETA" = "1" ] && echo " beta")" --notes-file "$NOTES_FILE" "${EXTRA[@]}"
+  if [ "$BETA" = "1" ]; then
+    gh release create "v$VERSION" dist/Snoopy.zip dist/Snoopy.zip.sha256 \
+      --title "Snoopy $VERSION beta" --notes-file "$NOTES_FILE" --prerelease
+  else
+    gh release create "v$VERSION" dist/Snoopy.zip dist/Snoopy.zip.sha256 \
+      --title "Snoopy $VERSION" --notes-file "$NOTES_FILE"
+  fi
   rm -f "$NOTES_FILE"
   echo "Published: https://github.com/mirabbosjurayev17-byte/snoopy/releases/tag/v$VERSION"
 fi
