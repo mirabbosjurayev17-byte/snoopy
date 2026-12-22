@@ -1,5 +1,10 @@
 # Snoopy changelog
 
+## 0.3.1 — 2026-12-22
+
+- CLI: `snoopy transcribe` va `snoopy version` symlink orqali boshqa papkadan chaqirilganda ham ishlaydi (real executable path orqali model/Info.plist topiladi)
+- `release.sh`: boʻsh massiv xatosi tuzatildi (stable release)
+
 ## 0.3.0 — 2026-12-22
 
 - **Mikrofon tanlash + sath indikatori**: CoreAudio (IOProc/AUHAL) orqali istalgan input qurilma; HUD'da mitti to'lqin (mikrofon ishlayaptimi darhol ko'rinadi)

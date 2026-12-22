@@ -15,7 +15,7 @@ enum CLI {
             print(usage)
             return 0
         case "version", "--version":
-            let exe = URL(fileURLWithPath: CommandLine.arguments[0]).resolvingSymlinksInPath()
+            let exe = Transcriber.resolvedExecutableURL()
             let plistURL = exe.deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("Info.plist")
             let version = (NSDictionary(contentsOf: plistURL)?["CFBundleShortVersionString"] as? String)
                 ?? (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "dev"

@@ -1,3 +1,4 @@
+import Darwin
 import Foundation
 
 private func snoopyMonotonicClock() -> Double {
@@ -55,14 +56,29 @@ final class Transcriber {
 
     // MARK: - Model loading
 
+    /// Real path of the running executable (resolves symlinks like /opt/homebrew/bin/snoopy).
+    static func resolvedExecutableURL() -> URL {
+        var size: UInt32 = 4096
+        var buffer = [CChar](repeating: 0, count: Int(size))
+        if _NSGetExecutablePath(&buffer, &size) == 0 {
+            if let resolved = realpath(buffer, nil) {
+                let url = URL(fileURLWithPath: String(cString: resolved))
+                free(resolved)
+                return url
+            }
+            return URL(fileURLWithPath: String(cString: buffer))
+        }
+        return URL(fileURLWithPath: CommandLine.arguments[0]).resolvingSymlinksInPath()
+    }
+
     static func modelsDirectory() -> URL? {
         let fm = FileManager.default
         if let res = Bundle.main.resourceURL?.appendingPathComponent("models"),
            fm.fileExists(atPath: res.appendingPathComponent("uz.tzf").path) {
             return res
         }
-        // CLI invoked through a symlink (e.g. /usr/local/bin/snoopy): resolve to the .app bundle.
-        let exe = URL(fileURLWithPath: CommandLine.arguments[0]).resolvingSymlinksInPath()
+        // CLI invoked through a symlink (e.g. /opt/homebrew/bin/snoopy): resolve to the .app bundle.
+        let exe = resolvedExecutableURL()
         let appRes = exe.deletingLastPathComponent().deletingLastPathComponent()
             .appendingPathComponent("Resources/models")
         if fm.fileExists(atPath: appRes.appendingPathComponent("uz.tzf").path) { return appRes }
