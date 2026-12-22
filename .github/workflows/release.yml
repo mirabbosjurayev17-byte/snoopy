@@ -33,6 +33,9 @@ jobs:
           printf '%s' "$KC_B64" | base64 -D > "$HOME/.loomfree-signing/LoomFree.keychain-db"
           chmod 600 "$HOME/.loomfree-signing/LoomFree.keychain-db"
           security unlock-keychain -p "$KC_PASS" "$HOME/.loomfree-signing/LoomFree.keychain-db"
+          security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$KC_PASS" "$HOME/.loomfree-signing/LoomFree.keychain-db" >/dev/null
+          security list-keychains -d user -s "$HOME/.loomfree-signing/LoomFree.keychain-db" "$HOME/Library/Keychains/login.keychain-db"
+          ls -l "$HOME/.loomfree-signing/LoomFree.keychain-db"
 
       - name: Fetch models
         run: ./scripts/fetch_models.sh
