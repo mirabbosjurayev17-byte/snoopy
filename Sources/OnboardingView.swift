@@ -1,5 +1,6 @@
 import AppKit
 import AVFoundation
+import Combine
 import SwiftUI
 
 /// First-run interactive onboarding: hotkey choice, permissions, live test field.
@@ -47,6 +48,7 @@ final class OnboardingController: NSObject, NSWindowDelegate {
 struct OnboardingView: View {
     let onDone: () -> Void
 
+    // Explicit State storage keeps CLI-tools builds working without SwiftUIMacros.
     private var _step = State(initialValue: 0)
     private var step: Int {
         get { _step.wrappedValue }

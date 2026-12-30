@@ -44,6 +44,7 @@ struct MainWindowView: View {
 // MARK: - Settings
 
 struct SettingsView: View {
+    // Explicit State storage keeps CLI-tools builds working without SwiftUIMacros.
     private var _hotkey = State(initialValue: SettingsStore.shared.hotkey)
     private var hotkey: HotkeyChoice { get { _hotkey.wrappedValue } nonmutating set { _hotkey.wrappedValue = newValue } }
     private var _language = State(initialValue: SettingsStore.shared.language)
