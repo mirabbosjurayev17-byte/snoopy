@@ -82,6 +82,10 @@ struct OnboardingView: View {
 
     private let timer = Timer.publish(every: 1.0, on: .main, in: .common).autoconnect()
 
+    init(onDone: @escaping () -> Void) {
+        self.onDone = onDone
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 18) {
             HStack(spacing: 8) {

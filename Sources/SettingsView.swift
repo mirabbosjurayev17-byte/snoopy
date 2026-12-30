@@ -88,6 +88,8 @@ struct SettingsView: View {
     private var _loginError = State<String?>(initialValue: nil)
     private var loginError: String? { get { _loginError.wrappedValue } nonmutating set { _loginError.wrappedValue = newValue } }
 
+    init() {}
+
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
@@ -445,6 +447,8 @@ struct HistoryView: View {
     private var _toastWork = State<DispatchWorkItem?>(initialValue: nil)
     private var toastWork: DispatchWorkItem? { get { _toastWork.wrappedValue } nonmutating set { _toastWork.wrappedValue = newValue } }
 
+    init() {}
+
     private var filtered: [HistoryEntry] {
         let q = query.trimmingCharacters(in: .whitespacesAndNewlines)
         let now = Date()
@@ -639,6 +643,22 @@ struct HistoryRow: View {
     private var _showRaw = State(initialValue: false)
     private var showRaw: Bool { get { _showRaw.wrappedValue } nonmutating set { _showRaw.wrappedValue = newValue } }
 
+    init(
+        entry: HistoryEntry,
+        onCopy: @escaping () -> Void,
+        onEdit: @escaping () -> Void,
+        onToggleFavorite: @escaping () -> Void,
+        onEditTags: @escaping () -> Void,
+        onDelete: @escaping () -> Void
+    ) {
+        self.entry = entry
+        self.onCopy = onCopy
+        self.onEdit = onEdit
+        self.onToggleFavorite = onToggleFavorite
+        self.onEditTags = onEditTags
+        self.onDelete = onDelete
+    }
+
     private var dateText: String {
         guard let date = entry.date else { return "Avvalroq" }
         if Calendar.current.isDateInToday(date) {
@@ -794,6 +814,8 @@ struct DiagnosticsView: View {
     private var copied: Bool { get { _copied.wrappedValue } nonmutating set { _copied.wrappedValue = newValue } }
     private var _refreshTick = State(initialValue: 0)
     private var refreshTick: Int { get { _refreshTick.wrappedValue } nonmutating set { _refreshTick.wrappedValue = newValue } }
+
+    init() {}
 
     var body: some View {
         ScrollView {

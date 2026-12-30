@@ -227,6 +227,10 @@ struct HUDView: View {
         nonmutating set { _pulse.wrappedValue = newValue }
     }
 
+    init(model: HUDModel) {
+        self.model = model
+    }
+
     private var fontScale: CGFloat { CGFloat(model.fontSize / 15.0) }
 
     var body: some View {
