@@ -14,7 +14,7 @@ final class Transcriber {
     }
 
     var onUpdate: ((_ stable: String, _ tail: String) -> Void)?
-    var onFinish: ((String) -> Void)?
+    var onFinish: ((_ text: String, _ rawText: String) -> Void)?
     var onError: ((String) -> Void)?
     var onLanguage: ((String) -> Void)?
 
@@ -31,10 +31,8 @@ final class Transcriber {
     private var open: [Word] = []
     private var tail: [Word] = []
     private var sessionActive = false
-    private var phrases: [String] = []
     private var rules: [ReplacementRule] = []
     private var beam: UInt32 = 4
-    private var lowCPU = false
     private var smartFormatting = true
     private var lastStable: String?
     private var lastTail: String?
@@ -161,19 +159,24 @@ final class Transcriber {
 
     // MARK: - Session
 
-    func startSession(language: String, phrases: [String], replacements: String, beam: UInt32, lowCPU: Bool = false, smartFormatting: Bool = true) {
+    func startSession(
+        language: String,
+        replacements: String,
+        beam: UInt32,
+        smartFormatting: Bool = true,
+        threads: UInt32 = PowerSource.recommendedThreads()
+    ) {
         queue.async { [weak self] in
             guard let self, self.loadModelsIfNeeded(), let models = self.models else { return }
+            tinyasr_set_threads(models, threads)
             self.freeSessionLocked()
             self.committed = []
             self.open = []
             self.tail = []
             self.lastStable = nil
             self.lastTail = nil
-            self.phrases = phrases
             self.rules = DictionaryRules.parse(replacements)
             self.beam = beam == 0 ? 4 : beam
-            self.lowCPU = lowCPU
             self.smartFormatting = smartFormatting
             self.autoMode = (language == LanguageMode.auto.rawValue)
             self.resetAutoLocked()
@@ -186,15 +189,9 @@ final class Transcriber {
 
     private func createSessionLocked(lang: String) {
         guard let models else { return }
-        guard let s = tinyasr_session_new(models, lang, lang, snoopyMonotonicClock, beam, lowCPU ? 1 : 0) else {
+        guard let s = tinyasr_session_new(models, lang, lang, snoopyMonotonicClock, beam, 0) else {
             deliverError("Sessiya boshlanmadi")
             return
-        }
-        if !phrases.isEmpty {
-            let title = phrases.joined(separator: ", ")
-            title.withCString { ptr in
-                tinyasr_session_set_context(s, ptr, nil, nil, 0)
-            }
         }
         session = s
         sessionActive = true
@@ -227,12 +224,17 @@ final class Transcriber {
             guard let self, let s = self.session, self.sessionActive else { return }
             let json = tinyasr_session_finish(s)
             self.handleEventsLocked(json, finished: true)
-            let final = SmartText.processFinal(self.joined(self.committed), rules: self.rules, enabled: self.smartFormatting)
-            let fallback = SmartText.processFinal(self.joined(self.committed + self.open + self.tail), rules: self.rules, enabled: self.smartFormatting)
+            let normalizedFinal = self.joined(self.committed)
+            let normalizedFallback = self.joined(self.committed + self.open + self.tail)
+            let rawFinal = self.joined(self.committed, normalize: false)
+            let rawFallback = self.joined(self.committed + self.open + self.tail, normalize: false)
+            let final = SmartText.processFinal(normalizedFinal, rules: self.rules, enabled: self.smartFormatting)
+            let fallback = SmartText.processFinal(normalizedFallback, rules: self.rules, enabled: self.smartFormatting)
             self.freeSessionLocked()
             self.resetAutoLocked()
             let text = final.isEmpty ? fallback : final
-            DispatchQueue.main.async { self.onFinish?(text) }
+            let rawText = rawFinal.isEmpty ? rawFallback : rawFinal
+            DispatchQueue.main.async { self.onFinish?(text, rawText) }
         }
     }
 
@@ -401,12 +403,12 @@ final class Transcriber {
         }
     }
 
-    private func joined(_ words: [Word], leadingSpace: Bool = false) -> String {
+    private func joined(_ words: [Word], leadingSpace: Bool = false, normalize: Bool = true) -> String {
         var out = ""
         var first = !leadingSpace
         for w in words {
             let isNewline = w.text == "\n" || w.text == "\n\n"
-            let text = isNewline ? w.text : TextNormalizer.normalize(w.text)
+            let text = isNewline ? w.text : (normalize ? TextNormalizer.normalize(w.text) : w.text)
             if first {
                 first = false
             } else if !w.join && !text.hasPrefix("\n") && !out.hasSuffix("\n") {

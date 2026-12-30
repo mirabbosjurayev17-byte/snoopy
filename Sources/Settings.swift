@@ -86,7 +86,6 @@ final class SettingsStore {
         defaults.register(defaults: [
             "hotkey": HotkeyChoice.rightOption.rawValue,
             "language": LanguageMode.auto.rawValue,
-            "phrases": "",
             "replacements": "",
             "soundEnabled": true,
             "soundStyle": SoundStyle.soft.rawValue,
@@ -100,7 +99,6 @@ final class SettingsStore {
             "powerSaver": true,
             "loggingEnabled": false,
             "updateChannel": UpdateChannel.stable.rawValue,
-            "aiCleanupEnabled": false,
             "historyRetentionDays": 0,
         ])
     }
@@ -113,19 +111,6 @@ final class SettingsStore {
     var language: LanguageMode {
         get { LanguageMode(rawValue: defaults.string(forKey: "language") ?? "") ?? .auto }
         set { defaults.set(newValue.rawValue, forKey: "language"); notify() }
-    }
-
-    /// Custom words / names passed to tinyasr's context biasing (comma or newline separated).
-    var phrases: String {
-        get { defaults.string(forKey: "phrases") ?? "" }
-        set { defaults.set(newValue, forKey: "phrases"); notify() }
-    }
-
-    var phraseList: [String] {
-        phrases
-            .split(whereSeparator: { ",\n;".contains($0) })
-            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
-            .filter { !$0.isEmpty }
     }
 
     /// Explicit post-processing rules, one per line: "wrong = right" (e.g. "odov = Odoo").
@@ -161,7 +146,7 @@ final class SettingsStore {
         set { defaults.set(newValue, forKey: "fastMode"); notify() }
     }
 
-    /// On battery: tinyasr low_cpu + beam 1 automatically.
+    /// On battery: use fewer tinyasr threads, never lower the recognition beam.
     var powerSaver: Bool {
         get { defaults.bool(forKey: "powerSaver") }
         set { defaults.set(newValue, forKey: "powerSaver"); notify() }
@@ -196,12 +181,6 @@ final class SettingsStore {
     var updateChannel: UpdateChannel {
         get { UpdateChannel(rawValue: defaults.string(forKey: "updateChannel") ?? "") ?? .stable }
         set { defaults.set(newValue.rawValue, forKey: "updateChannel"); notify() }
-    }
-
-    /// Optional local LLM cleanup (llama.cpp + small Qwen model).
-    var aiCleanupEnabled: Bool {
-        get { defaults.bool(forKey: "aiCleanupEnabled") }
-        set { defaults.set(newValue, forKey: "aiCleanupEnabled"); notify() }
     }
 
     /// 0 = keep forever; otherwise entries older than N days are removed (favorites are kept).

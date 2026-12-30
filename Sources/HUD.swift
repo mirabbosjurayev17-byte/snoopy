@@ -220,7 +220,11 @@ final class HUDController {
 
 struct HUDView: View {
     @ObservedObject var model: HUDModel
-    @State private var pulse = false
+    private var _pulse = State(initialValue: false)
+    private var pulse: Bool {
+        get { _pulse.wrappedValue }
+        nonmutating set { _pulse.wrappedValue = newValue }
+    }
 
     private var fontScale: CGFloat { CGFloat(model.fontSize / 15.0) }
 

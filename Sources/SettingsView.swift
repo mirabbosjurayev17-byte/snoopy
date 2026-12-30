@@ -44,31 +44,48 @@ struct MainWindowView: View {
 // MARK: - Settings
 
 struct SettingsView: View {
-    @State private var hotkey: HotkeyChoice = SettingsStore.shared.hotkey
-    @State private var language: LanguageMode = SettingsStore.shared.language
-    @State private var phrases: String = SettingsStore.shared.phrases
-    @State private var replacements: String = SettingsStore.shared.replacements
-    @State private var soundEnabled: Bool = SettingsStore.shared.soundEnabled
-    @State private var soundStyle: SoundStyle = SettingsStore.shared.soundStyle
-    @State private var hapticEnabled: Bool = SettingsStore.shared.hapticEnabled
-    @State private var smartFormatting: Bool = SettingsStore.shared.smartFormatting
-    @State private var fastMode: Bool = SettingsStore.shared.fastMode
-    @State private var powerSaver: Bool = SettingsStore.shared.powerSaver
-    @State private var micUID: String = SettingsStore.shared.microphoneUID
-    @State private var inputs: [AudioInputDevice] = []
-    @State private var hudPosition: HUDPosition = SettingsStore.shared.hudPosition
-    @State private var hudOpacity: Double = SettingsStore.shared.hudOpacity
-    @State private var hudFontSize: Double = SettingsStore.shared.hudFontSize
-    @State private var aiCleanupEnabled: Bool = SettingsStore.shared.aiCleanupEnabled
-    @State private var aiDownloading = false
-    @State private var aiStatusMessage: String?
-    @State private var retentionDays: Int = SettingsStore.shared.historyRetentionDays
-    @State private var updateChannel: UpdateChannel = SettingsStore.shared.updateChannel
-    @State private var micOK = AudioRecorder.microphoneAuthorized
-    @State private var axOK = TextInserter.isTrusted
-    @State private var fnConflict = SettingsView.fnKeyTriggersSystemAction()
-    @State private var launchAtLogin = LaunchAtLogin.isEnabled
-    @State private var loginError: String?
+    private var _hotkey = State(initialValue: SettingsStore.shared.hotkey)
+    private var hotkey: HotkeyChoice { get { _hotkey.wrappedValue } nonmutating set { _hotkey.wrappedValue = newValue } }
+    private var _language = State(initialValue: SettingsStore.shared.language)
+    private var language: LanguageMode { get { _language.wrappedValue } nonmutating set { _language.wrappedValue = newValue } }
+    private var _replacements = State(initialValue: SettingsStore.shared.replacements)
+    private var replacements: String { get { _replacements.wrappedValue } nonmutating set { _replacements.wrappedValue = newValue } }
+    private var _soundEnabled = State(initialValue: SettingsStore.shared.soundEnabled)
+    private var soundEnabled: Bool { get { _soundEnabled.wrappedValue } nonmutating set { _soundEnabled.wrappedValue = newValue } }
+    private var _soundStyle = State(initialValue: SettingsStore.shared.soundStyle)
+    private var soundStyle: SoundStyle { get { _soundStyle.wrappedValue } nonmutating set { _soundStyle.wrappedValue = newValue } }
+    private var _hapticEnabled = State(initialValue: SettingsStore.shared.hapticEnabled)
+    private var hapticEnabled: Bool { get { _hapticEnabled.wrappedValue } nonmutating set { _hapticEnabled.wrappedValue = newValue } }
+    private var _smartFormatting = State(initialValue: SettingsStore.shared.smartFormatting)
+    private var smartFormatting: Bool { get { _smartFormatting.wrappedValue } nonmutating set { _smartFormatting.wrappedValue = newValue } }
+    private var _fastMode = State(initialValue: SettingsStore.shared.fastMode)
+    private var fastMode: Bool { get { _fastMode.wrappedValue } nonmutating set { _fastMode.wrappedValue = newValue } }
+    private var _powerSaver = State(initialValue: SettingsStore.shared.powerSaver)
+    private var powerSaver: Bool { get { _powerSaver.wrappedValue } nonmutating set { _powerSaver.wrappedValue = newValue } }
+    private var _micUID = State(initialValue: SettingsStore.shared.microphoneUID)
+    private var micUID: String { get { _micUID.wrappedValue } nonmutating set { _micUID.wrappedValue = newValue } }
+    private var _inputs = State<[AudioInputDevice]>(initialValue: [])
+    private var inputs: [AudioInputDevice] { get { _inputs.wrappedValue } nonmutating set { _inputs.wrappedValue = newValue } }
+    private var _hudPosition = State(initialValue: SettingsStore.shared.hudPosition)
+    private var hudPosition: HUDPosition { get { _hudPosition.wrappedValue } nonmutating set { _hudPosition.wrappedValue = newValue } }
+    private var _hudOpacity = State(initialValue: SettingsStore.shared.hudOpacity)
+    private var hudOpacity: Double { get { _hudOpacity.wrappedValue } nonmutating set { _hudOpacity.wrappedValue = newValue } }
+    private var _hudFontSize = State(initialValue: SettingsStore.shared.hudFontSize)
+    private var hudFontSize: Double { get { _hudFontSize.wrappedValue } nonmutating set { _hudFontSize.wrappedValue = newValue } }
+    private var _retentionDays = State(initialValue: SettingsStore.shared.historyRetentionDays)
+    private var retentionDays: Int { get { _retentionDays.wrappedValue } nonmutating set { _retentionDays.wrappedValue = newValue } }
+    private var _updateChannel = State(initialValue: SettingsStore.shared.updateChannel)
+    private var updateChannel: UpdateChannel { get { _updateChannel.wrappedValue } nonmutating set { _updateChannel.wrappedValue = newValue } }
+    private var _micOK = State(initialValue: AudioRecorder.microphoneAuthorized)
+    private var micOK: Bool { get { _micOK.wrappedValue } nonmutating set { _micOK.wrappedValue = newValue } }
+    private var _axOK = State(initialValue: TextInserter.isTrusted)
+    private var axOK: Bool { get { _axOK.wrappedValue } nonmutating set { _axOK.wrappedValue = newValue } }
+    private var _fnConflict = State(initialValue: SettingsView.fnKeyTriggersSystemAction())
+    private var fnConflict: Bool { get { _fnConflict.wrappedValue } nonmutating set { _fnConflict.wrappedValue = newValue } }
+    private var _launchAtLogin = State(initialValue: LaunchAtLogin.isEnabled)
+    private var launchAtLogin: Bool { get { _launchAtLogin.wrappedValue } nonmutating set { _launchAtLogin.wrappedValue = newValue } }
+    private var _loginError = State<String?>(initialValue: nil)
+    private var loginError: String? { get { _loginError.wrappedValue } nonmutating set { _loginError.wrappedValue = newValue } }
 
     var body: some View {
         ScrollView {
@@ -81,7 +98,6 @@ struct SettingsView: View {
                 soundSection
                 speedSection
                 dictionarySection
-                aiSection
                 systemSection
                 updatesSection
             }
@@ -100,7 +116,6 @@ struct SettingsView: View {
 
     private var hotkeyBinding: Binding<HotkeyChoice> { Binding(get: { hotkey }, set: { hotkey = $0; SettingsStore.shared.hotkey = $0 }) }
     private var languageBinding: Binding<LanguageMode> { Binding(get: { language }, set: { language = $0; SettingsStore.shared.language = $0 }) }
-    private var phrasesBinding: Binding<String> { Binding(get: { phrases }, set: { phrases = $0; SettingsStore.shared.phrases = $0 }) }
     private var replacementsBinding: Binding<String> { Binding(get: { replacements }, set: { replacements = $0; SettingsStore.shared.replacements = $0 }) }
     private var soundBinding: Binding<Bool> { Binding(get: { soundEnabled }, set: { soundEnabled = $0; SettingsStore.shared.soundEnabled = $0 }) }
     private var soundStyleBinding: Binding<SoundStyle> { Binding(get: { soundStyle }, set: { soundStyle = $0; SettingsStore.shared.soundStyle = $0 }) }
@@ -112,7 +127,6 @@ struct SettingsView: View {
     private var hudPositionBinding: Binding<HUDPosition> { Binding(get: { hudPosition }, set: { hudPosition = $0; SettingsStore.shared.hudPosition = $0 }) }
     private var hudOpacityBinding: Binding<Double> { Binding(get: { hudOpacity }, set: { hudOpacity = $0; SettingsStore.shared.hudOpacity = $0 }) }
     private var hudFontSizeBinding: Binding<Double> { Binding(get: { hudFontSize }, set: { hudFontSize = $0; SettingsStore.shared.hudFontSize = $0 }) }
-    private var aiCleanupBinding: Binding<Bool> { Binding(get: { aiCleanupEnabled }, set: { aiCleanupEnabled = $0; SettingsStore.shared.aiCleanupEnabled = $0 }) }
     private var retentionBinding: Binding<Int> { Binding(get: { retentionDays }, set: { retentionDays = $0; SettingsStore.shared.historyRetentionDays = $0 }) }
     private var updateChannelBinding: Binding<UpdateChannel> { Binding(get: { updateChannel }, set: { updateChannel = $0; SettingsStore.shared.updateChannel = $0 }) }
 
@@ -247,22 +261,12 @@ struct SettingsView: View {
     private var speedSection: some View {
         section("Tezlik va quvvat") {
             toggleRow("Tez rejim (beam 1 — sekinroq Mac’lar uchun)", isOn: fastBinding)
-            toggleRow("Batareyada tejamkor rejim (low_cpu + beam 1)", isOn: powerSaverBinding)
+            toggleRow("Batareyada 2 thread (aniqlik rejimi saqlanadi)", isOn: powerSaverBinding)
         }
     }
 
     private var dictionarySection: some View {
         section("Lugʻat") {
-            TextField("Odoo, Shodlik, Toshkent…", text: phrasesBinding)
-                .textFieldStyle(.plain)
-                .font(.system(size: 13))
-                .padding(.horizontal, 10)
-                .padding(.vertical, 8)
-                .background(RoundedRectangle(cornerRadius: 9, style: .continuous).fill(Color.primary.opacity(0.05)))
-                .overlay(RoundedRectangle(cornerRadius: 9, style: .continuous).stroke(Color.primary.opacity(0.09), lineWidth: 1))
-            Text("Tanilishi kerak boʻlgan ismlar, atamalar va brendlar — vergul bilan.")
-                .font(.system(size: 11.5))
-                .foregroundStyle(.secondary)
             ZStack(alignment: .topLeading) {
                 TextEditor(text: replacementsBinding)
                     .font(.system(size: 12.5, design: .monospaced))
@@ -280,26 +284,15 @@ struct SettingsView: View {
                         .allowsHitTesting(false)
                 }
             }
-            Text("Almashtirish qoidalari — har bir qatorda: notoʻgʻri = toʻgʻri.")
+            Text("Faqat aniq almashtirish qoidalari — har bir qatorda: notoʻgʻri = toʻgʻri. TinyASR qoʻshimcha context biasing olmaydi.")
                 .font(.system(size: 11.5))
                 .foregroundStyle(.secondary)
-        }
-    }
-
-    private var aiSection: some View {
-        section("AI tozalash (lokal)") {
-            toggleRow("AI tozalash — filler va takrorlarni tozalash", isOn: aiCleanupBinding)
-            aiCleanupControls
-            Text("Kichik lokal model (Qwen 0.5B, ~490 MB) llama.cpp orqali ishlaydi. Internet talab qilmaydi, hech narsa bulutga chiqmaydi.")
-                .font(.system(size: 11.5))
-                .foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
         }
     }
 
     private var systemSection: some View {
         section("Tizim") {
-            toggleRow("Kompyuter ochilganda ishga tushish", isOn: $launchAtLogin)
+            toggleRow("Kompyuter ochilganda ishga tushish", isOn: _launchAtLogin.projectedValue)
                 .onChange(of: launchAtLogin) { _, value in
                     do {
                         try LaunchAtLogin.set(value)
@@ -372,47 +365,6 @@ struct SettingsView: View {
     }
 
     @ViewBuilder
-    private var aiCleanupControls: some View {
-        let hasLlama = AICleanup.shared.hasLlama
-        let hasModel = AICleanup.shared.hasModel
-        if !hasLlama {
-            Text("llama-completion topilmadi — `brew install llama.cpp` bilan oʻrnating.")
-                .font(.system(size: 11.5))
-                .foregroundStyle(.orange)
-        } else if !hasModel {
-            HStack(spacing: 10) {
-                if aiDownloading {
-                    Text("Model yuklanmoqda (~490 MB)…").font(.system(size: 11.5)).foregroundStyle(.secondary)
-                } else {
-                    Button("Modelni yuklab olish (~490 MB)") {
-                        aiDownloading = true
-                        aiStatusMessage = nil
-                        AICleanup.shared.downloadModel { ok in
-                            aiDownloading = false
-                            aiStatusMessage = ok ? "Model tayyor" : "Yuklab boʻlmadi — internetni tekshiring"
-                        }
-                    }
-                    .buttonStyle(.bordered)
-                    .controlSize(.small)
-                }
-                if let aiStatusMessage {
-                    Text(aiStatusMessage).font(.system(size: 11.5)).foregroundStyle(.secondary)
-                }
-            }
-        } else {
-            HStack(spacing: 10) {
-                Text("Qwen 0.5B tayyor").font(.system(size: 11.5)).foregroundStyle(.secondary)
-                Button("Modelni oʻchirish") {
-                    AICleanup.shared.removeModel()
-                    aiStatusMessage = "Model oʻchirildi"
-                }
-                .buttonStyle(.link)
-                .font(.system(size: 11.5))
-            }
-        }
-    }
-
-    @ViewBuilder
     private func toggleRow(_ title: String, isOn: Binding<Bool>) -> some View {
         Toggle(title, isOn: isOn)
             .toggleStyle(.switch)
@@ -459,7 +411,6 @@ struct SettingsView: View {
         fnConflict = SettingsView.fnKeyTriggersSystemAction()
         launchAtLogin = LaunchAtLogin.isEnabled
         inputs = AudioDevices.inputs()
-        aiCleanupEnabled = SettingsStore.shared.aiCleanupEnabled
     }
 }
 
@@ -474,14 +425,24 @@ struct HistoryView: View {
     }
 
     @ObservedObject var store = TranscriptStore.shared
-    @State private var query = ""
-    @State private var scope: Scope = .all
-    @State private var tagFilter: String?
-    @State private var editingTagsFor: HistoryEntry?
-    @State private var tagDraft = ""
-    @State private var showClearConfirm = false
-    @State private var toast: String?
-    @State private var toastWork: DispatchWorkItem?
+    private var _query = State(initialValue: "")
+    private var query: String { get { _query.wrappedValue } nonmutating set { _query.wrappedValue = newValue } }
+    private var _scope = State<Scope>(initialValue: .all)
+    private var scope: Scope { get { _scope.wrappedValue } nonmutating set { _scope.wrappedValue = newValue } }
+    private var _tagFilter = State<String?>(initialValue: nil)
+    private var tagFilter: String? { get { _tagFilter.wrappedValue } nonmutating set { _tagFilter.wrappedValue = newValue } }
+    private var _editingTagsFor = State<HistoryEntry?>(initialValue: nil)
+    private var editingTagsFor: HistoryEntry? { get { _editingTagsFor.wrappedValue } nonmutating set { _editingTagsFor.wrappedValue = newValue } }
+    private var _tagDraft = State(initialValue: "")
+    private var tagDraft: String { get { _tagDraft.wrappedValue } nonmutating set { _tagDraft.wrappedValue = newValue } }
+    private var _editingEntry = State<HistoryEntry?>(initialValue: nil)
+    private var editingEntry: HistoryEntry? { get { _editingEntry.wrappedValue } nonmutating set { _editingEntry.wrappedValue = newValue } }
+    private var _showClearConfirm = State(initialValue: false)
+    private var showClearConfirm: Bool { get { _showClearConfirm.wrappedValue } nonmutating set { _showClearConfirm.wrappedValue = newValue } }
+    private var _toast = State<String?>(initialValue: nil)
+    private var toast: String? { get { _toast.wrappedValue } nonmutating set { _toast.wrappedValue = newValue } }
+    private var _toastWork = State<DispatchWorkItem?>(initialValue: nil)
+    private var toastWork: DispatchWorkItem? { get { _toastWork.wrappedValue } nonmutating set { _toastWork.wrappedValue = newValue } }
 
     private var filtered: [HistoryEntry] {
         let q = query.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -506,7 +467,7 @@ struct HistoryView: View {
                 Image(systemName: "magnifyingglass")
                     .font(.system(size: 12))
                     .foregroundStyle(.secondary)
-                TextField("Qidirish…", text: $query)
+                TextField("Qidirish…", text: _query.projectedValue)
                     .textFieldStyle(.plain)
                     .font(.system(size: 13))
                 if !query.isEmpty {
@@ -524,7 +485,7 @@ struct HistoryView: View {
             .padding(.bottom, 8)
 
             HStack(spacing: 10) {
-                Picker("", selection: $scope) {
+                Picker("", selection: _scope.projectedValue) {
                     ForEach(Scope.allCases, id: \.self) { s in Text(s.rawValue).tag(s) }
                 }
                 .pickerStyle(.segmented)
@@ -566,6 +527,7 @@ struct HistoryView: View {
                                     TextInserter.copyToClipboard(entry.text)
                                     flash("Nusxalandi")
                                 },
+                                onEdit: { editingEntry = entry },
                                 onToggleFavorite: { store.toggleFavorite(id: entry.id) },
                                 onEditTags: {
                                     tagDraft = entry.tags.joined(separator: ", ")
@@ -607,7 +569,7 @@ struct HistoryView: View {
             .padding(.horizontal, 24)
             .padding(.vertical, 12)
         }
-        .alert("Hammasini oʻchirasizmi?", isPresented: $showClearConfirm) {
+        .alert("Hammasini oʻchirasizmi?", isPresented: _showClearConfirm.projectedValue) {
             Button("Bekor qilish", role: .cancel) {}
             Button("Oʻchirish", role: .destructive) { store.clearHistory() }
         } message: {
@@ -617,7 +579,7 @@ struct HistoryView: View {
             get: { editingTagsFor != nil },
             set: { if !$0 { editingTagsFor = nil } }
         )) {
-            TextField("vergul bilan: ish, shaxsiy", text: $tagDraft)
+            TextField("vergul bilan: ish, shaxsiy", text: _tagDraft.projectedValue)
             Button("Saqlash") {
                 if let entry = editingTagsFor {
                     store.setTags(tagDraft.split(separator: ",").map(String.init), for: entry.id)
@@ -625,6 +587,9 @@ struct HistoryView: View {
                 editingTagsFor = nil
             }
             Button("Bekor qilish", role: .cancel) { editingTagsFor = nil }
+        }
+        .sheet(item: _editingEntry.projectedValue) { entry in
+            HistoryEditorSheet(entry: entry)
         }
     }
 
@@ -664,10 +629,14 @@ struct HistoryView: View {
 struct HistoryRow: View {
     let entry: HistoryEntry
     let onCopy: () -> Void
+    let onEdit: () -> Void
     let onToggleFavorite: () -> Void
     let onEditTags: () -> Void
     let onDelete: () -> Void
-    @State private var hovering = false
+    private var _hovering = State(initialValue: false)
+    private var hovering: Bool { get { _hovering.wrappedValue } nonmutating set { _hovering.wrappedValue = newValue } }
+    private var _showRaw = State(initialValue: false)
+    private var showRaw: Bool { get { _showRaw.wrappedValue } nonmutating set { _showRaw.wrappedValue = newValue } }
 
     private var dateText: String {
         guard let date = entry.date else { return "Avvalroq" }
@@ -701,6 +670,10 @@ struct HistoryRow: View {
                 }
                 Spacer()
                 if hovering {
+                    Button(action: onEdit) {
+                        Image(systemName: "pencil").font(.system(size: 11))
+                    }
+                    .buttonStyle(.plain).foregroundStyle(.secondary).help("Tahrirlash")
                     Button(action: onEditTags) {
                         Image(systemName: "tag").font(.system(size: 11))
                     }
@@ -719,11 +692,17 @@ struct HistoryRow: View {
                     .buttonStyle(.plain).foregroundStyle(.secondary).help("Oʻchirish")
                 }
             }
-            Text(entry.text)
+            Text(showRaw ? (entry.rawText ?? entry.text) : entry.text)
                 .font(.system(size: 12.5))
                 .lineLimit(4)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .textSelection(.enabled)
+            if entry.rawText != nil {
+                Button(showRaw ? "Yakuniy matn" : "Xom natija") { showRaw.toggle() }
+                    .buttonStyle(.link)
+                    .font(.system(size: 10.5))
+                    .foregroundStyle(.secondary)
+            }
             if !entry.tags.isEmpty {
                 HStack(spacing: 4) {
                     ForEach(entry.tags, id: \.self) { tag in
@@ -744,14 +723,76 @@ struct HistoryRow: View {
     }
 }
 
+private struct HistoryEditorSheet: View {
+    let entry: HistoryEntry
+    @ObservedObject private var store = TranscriptStore.shared
+    @Environment(\.dismiss) private var dismiss
+    private var _text: State<String>
+    private var text: String { get { _text.wrappedValue } nonmutating set { _text.wrappedValue = newValue } }
+    private var _showRaw = State(initialValue: false)
+    private var showRaw: Bool { get { _showRaw.wrappedValue } nonmutating set { _showRaw.wrappedValue = newValue } }
+
+    init(entry: HistoryEntry) {
+        self.entry = entry
+        _text = State(initialValue: entry.text)
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text("Matnni tahrirlash")
+                .font(.system(size: 17, weight: .semibold))
+            TextEditor(text: _text.projectedValue)
+                .font(.system(size: 13))
+                .padding(6)
+                .frame(minWidth: 460, minHeight: 150)
+                .background(RoundedRectangle(cornerRadius: 9).fill(Color.primary.opacity(0.05)))
+                .overlay(RoundedRectangle(cornerRadius: 9).stroke(Color.primary.opacity(0.10), lineWidth: 1))
+            if let raw = entry.rawText, raw != entry.text {
+                DisclosureGroup(isExpanded: _showRaw.projectedValue) {
+                    ScrollView {
+                        Text(raw)
+                            .font(.system(size: 12, design: .monospaced))
+                            .textSelection(.enabled)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .padding(8)
+                    }
+                    .frame(maxHeight: 110)
+                    .background(RoundedRectangle(cornerRadius: 8).fill(Color.primary.opacity(0.04)))
+                } label: {
+                    Text("Xom natija (normalizatsiya va lugʻatdan oldin)")
+                        .font(.system(size: 11.5))
+                        .foregroundStyle(.secondary)
+                }
+            }
+            HStack {
+                Spacer()
+                Button("Bekor qilish") { dismiss() }
+                Button("Saqlash") {
+                    store.updateText(id: entry.id, text: text)
+                    dismiss()
+                }
+                .buttonStyle(.borderedProminent)
+                .disabled(text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+            }
+        }
+        .padding(18)
+        .frame(width: 520)
+    }
+}
+
 // MARK: - Diagnostics
 
 struct DiagnosticsView: View {
-    @State private var report = Diagnostics.report()
-    @State private var loggingEnabled = SettingsStore.shared.loggingEnabled
-    @State private var updateChannel = SettingsStore.shared.updateChannel
-    @State private var copied = false
-    @State private var refreshTick = 0
+    private var _report = State(initialValue: Diagnostics.report())
+    private var report: String { get { _report.wrappedValue } nonmutating set { _report.wrappedValue = newValue } }
+    private var _loggingEnabled = State(initialValue: SettingsStore.shared.loggingEnabled)
+    private var loggingEnabled: Bool { get { _loggingEnabled.wrappedValue } nonmutating set { _loggingEnabled.wrappedValue = newValue } }
+    private var _updateChannel = State(initialValue: SettingsStore.shared.updateChannel)
+    private var updateChannel: UpdateChannel { get { _updateChannel.wrappedValue } nonmutating set { _updateChannel.wrappedValue = newValue } }
+    private var _copied = State(initialValue: false)
+    private var copied: Bool { get { _copied.wrappedValue } nonmutating set { _copied.wrappedValue = newValue } }
+    private var _refreshTick = State(initialValue: 0)
+    private var refreshTick: Int { get { _refreshTick.wrappedValue } nonmutating set { _refreshTick.wrappedValue = newValue } }
 
     var body: some View {
         ScrollView {
@@ -786,7 +827,7 @@ struct DiagnosticsView: View {
                     Spacer()
                 }
                 Divider().opacity(0.4)
-                Toggle("Log yozish (~/Library/Logs/Snoopy.log)", isOn: $loggingEnabled)
+                Toggle("Log yozish (~/Library/Logs/Snoopy.log)", isOn: _loggingEnabled.projectedValue)
                     .toggleStyle(.switch)
                     .controlSize(.small)
                     .font(.system(size: 12.5))
@@ -805,7 +846,7 @@ struct DiagnosticsView: View {
                 Divider().opacity(0.4)
                 HStack(spacing: 10) {
                     Text("Yangilanish kanali").font(.system(size: 12.5))
-                    Picker("", selection: $updateChannel) {
+                    Picker("", selection: _updateChannel.projectedValue) {
                         ForEach(UpdateChannel.allCases, id: \.self) { channel in
                             Text(channel.title).tag(channel)
                         }

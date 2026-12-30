@@ -10,7 +10,7 @@ trap 'rm -rf "$TMP"' EXIT
 echo "== Logic tests =="
 swiftc -O \
   Sources/TextNormalizer.swift Sources/Dictionary.swift Sources/SmartText.swift \
-  Sources/ReleaseInfo.swift Sources/TranscriptStore.swift \
+  Sources/PowerSource.swift Sources/ReleaseInfo.swift Sources/TranscriptStore.swift \
   Tests/logic/main.swift -o "$TMP/logic_tests"
 "$TMP/logic_tests"
 

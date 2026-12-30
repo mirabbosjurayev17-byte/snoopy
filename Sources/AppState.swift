@@ -70,8 +70,8 @@ final class AppState {
                 self.hud.showListening(stable: stable, tail: tail)
             }
         }
-        transcriber.onFinish = { [weak self] text in
-            self?.handleFinish(text)
+        transcriber.onFinish = { [weak self] text, rawText in
+            self?.handleFinish(text, rawText: rawText)
         }
         transcriber.onError = { [weak self] message in
             self?.recordError(message)
@@ -253,17 +253,17 @@ final class AppState {
             }
             let store = SettingsStore.shared
             let mode = PowerSource.effectiveMode(fastMode: store.fastMode, powerSaver: store.powerSaver)
+            let threads = PowerSource.recommendedThreads(powerSaver: store.powerSaver, onBattery: mode.onBattery)
             self.liveText = ""
             self.micStalled = false
             self.secureAbort = false
             if self.journalEnabled { self.store.clearJournal() }
             self.transcriber.startSession(
                 language: store.language.rawValue,
-                phrases: store.phraseList,
                 replacements: store.replacements,
                 beam: mode.beam,
-                lowCPU: mode.lowCPU,
-                smartFormatting: store.smartFormatting
+                smartFormatting: store.smartFormatting,
+                threads: threads
             )
             do {
                 try self.recorder.start()
@@ -276,7 +276,7 @@ final class AppState {
                 self.hud.showListening()
                 SoundPlayer.shared.playStart()
                 self.haptic()
-                SnoopyLog.info("recording started: device=\(self.recorder.currentDevice?.name ?? "?") beam=\(mode.beam) lowCPU=\(mode.lowCPU)")
+                SnoopyLog.info("recording started: device=\(self.recorder.currentDevice?.name ?? "?") beam=\(mode.beam) threads=\(threads)")
                 if self.pendingRelease {
                     let held = self.pendingHeld
                     self.pendingRelease = false
@@ -319,20 +319,11 @@ final class AppState {
         NSHapticFeedbackManager.defaultPerformer.perform(.generic, performanceTime: .now)
     }
 
-    private func handleFinish(_ text: String) {
+    private func handleFinish(_ text: String, rawText: String) {
         finishing = false
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         if selfTest {
-            if ProcessInfo.processInfo.environment["SNOOPY_SELFTEST_AI"] == "1", !trimmed.isEmpty, AICleanup.shared.isAvailable {
-                hud.showHint("Tozalanmoqda…")
-                AICleanup.shared.clean(trimmed) { [weak self] cleaned in
-                    guard let self else { return }
-                    let final = cleaned ?? trimmed
-                    self.finishSelfTest(final)
-                }
-            } else {
-                finishSelfTest(trimmed)
-            }
+            finishSelfTest(trimmed)
             return
         }
         liveText = ""
@@ -351,15 +342,7 @@ final class AppState {
             SnoopyLog.info("dictation discarded: secure input")
             return
         }
-        let settings = SettingsStore.shared
-        if settings.aiCleanupEnabled && AICleanup.shared.isAvailable {
-            hud.showHint("Tozalanmoqda…")
-            AICleanup.shared.clean(trimmed) { [weak self] cleaned in
-                self?.deliverFinal(cleaned ?? trimmed)
-            }
-        } else {
-            deliverFinal(trimmed)
-        }
+        deliverFinal(trimmed, rawText: rawText)
     }
 
     private func finishSelfTest(_ trimmed: String) {
@@ -375,9 +358,9 @@ final class AppState {
         fflush(stdout)
     }
 
-    private func deliverFinal(_ text: String) {
+    private func deliverFinal(_ text: String, rawText: String? = nil) {
         lastText = text
-        store.addHistory(text)
+        store.addHistory(text, rawText: rawText)
         SnoopyLog.info("dictation finished: chars=\(text.count)")
         TextInserter.paste(text) { [weak self] outcome in
             guard let self else { return }
@@ -474,9 +457,10 @@ final class AppState {
             let lang = env["SNOOPY_SELFTEST_LANG"] ?? SettingsStore.shared.language.rawValue
             let store = SettingsStore.shared
             let mode = PowerSource.effectiveMode(fastMode: store.fastMode, powerSaver: store.powerSaver)
+            let threads = PowerSource.recommendedThreads(powerSaver: store.powerSaver, onBattery: mode.onBattery)
             self.transcriber.startSession(
-                language: lang, phrases: store.phraseList, replacements: store.replacements,
-                beam: mode.beam, lowCPU: mode.lowCPU, smartFormatting: store.smartFormatting
+                language: lang, replacements: store.replacements,
+                beam: mode.beam, smartFormatting: store.smartFormatting, threads: threads
             )
             do {
                 try self.recorder.start()
@@ -514,9 +498,10 @@ final class AppState {
         let chunk = env["SNOOPY_SELFTEST_CHUNK"].flatMap(Int.init) ?? 320
         let store = SettingsStore.shared
         let mode = PowerSource.effectiveMode(fastMode: store.fastMode, powerSaver: store.powerSaver)
+        let threads = PowerSource.recommendedThreads(powerSaver: store.powerSaver, onBattery: mode.onBattery)
         transcriber.startSession(
-            language: lang, phrases: store.phraseList, replacements: store.replacements,
-            beam: mode.beam, lowCPU: mode.lowCPU, smartFormatting: store.smartFormatting
+            language: lang, replacements: store.replacements,
+            beam: mode.beam, smartFormatting: store.smartFormatting, threads: threads
         )
         hud.showListening()
         selfTestTimer = Timer.scheduledTimer(withTimeInterval: interval, repeats: true) { [weak self] timer in
