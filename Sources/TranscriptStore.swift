@@ -3,14 +3,24 @@ import Foundation
 struct HistoryEntry: Codable, Identifiable, Equatable {
     var id: UUID
     var text: String
+    var rawText: String?
     var date: Date?
     var isFavorite: Bool
     var tags: [String]
     var source: String
 
-    init(id: UUID = UUID(), text: String, date: Date? = Date(), isFavorite: Bool = false, tags: [String] = [], source: String = "dictation") {
+    init(
+        id: UUID = UUID(),
+        text: String,
+        rawText: String? = nil,
+        date: Date? = Date(),
+        isFavorite: Bool = false,
+        tags: [String] = [],
+        source: String = "dictation"
+    ) {
         self.id = id
         self.text = text
+        self.rawText = rawText
         self.date = date
         self.isFavorite = isFavorite
         self.tags = tags
@@ -21,6 +31,7 @@ struct HistoryEntry: Codable, Identifiable, Equatable {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         id = (try? c.decode(UUID.self, forKey: .id)) ?? UUID()
         text = try c.decode(String.self, forKey: .text)
+        rawText = try c.decodeIfPresent(String.self, forKey: .rawText)
         date = try c.decodeIfPresent(Date.self, forKey: .date)
         isFavorite = (try? c.decode(Bool.self, forKey: .isFavorite)) ?? false
         tags = (try? c.decode([String].self, forKey: .tags)) ?? []
@@ -111,17 +122,20 @@ final class TranscriptStore: ObservableObject {
     }
 
     @discardableResult
-    func addHistory(_ text: String, source: String = "dictation") -> HistoryEntry? {
+    func addHistory(_ text: String, rawText: String? = nil, source: String = "dictation") -> HistoryEntry? {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return nil }
+        let trimmedRaw = rawText?.trimmingCharacters(in: .whitespacesAndNewlines)
+        let storedRaw = (trimmedRaw?.isEmpty == false && trimmedRaw != trimmed) ? trimmedRaw : nil
         var entry: HistoryEntry
         if let existing = history.first(where: { $0.text == trimmed }) {
             entry = existing
             entry.date = Date()
             entry.source = source
+            if let storedRaw { entry.rawText = storedRaw }
             history.removeAll { $0.id == existing.id }
         } else {
-            entry = HistoryEntry(text: trimmed, date: Date(), source: source)
+            entry = HistoryEntry(text: trimmed, rawText: storedRaw, date: Date(), source: source)
         }
         history.insert(entry, at: 0)
         if history.count > 50 { history = Array(history.prefix(50)) }
@@ -132,6 +146,14 @@ final class TranscriptStore: ObservableObject {
     func toggleFavorite(id: UUID) {
         guard let idx = history.firstIndex(where: { $0.id == id }) else { return }
         history[idx].isFavorite.toggle()
+        saveHistory()
+    }
+
+    func updateText(id: UUID, text: String) {
+        guard let idx = history.firstIndex(where: { $0.id == id }) else { return }
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return }
+        history[idx].text = trimmed
         saveHistory()
     }
 

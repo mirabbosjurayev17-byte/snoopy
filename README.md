@@ -16,14 +16,14 @@ Dvigatel: [tinyasr](https://github.com/dkaraush/tinyasr) (fork: `mirabbosjurayev
 - **Avtomatik til**: `tinylid` (4 MB) nutq tilini aniqlaydi; sof inglizcha jumlalar `en` modelida, oʻzbekcha/ruscha `uz-Latin-Russian` modelida yoziladi. Til almashtirish faqat jumla tugagach boʻladi (gap boʻlinmaydi).
 - **Aralash nutq**: `uz-Latin-Russian` — oʻzbekcha lotin + ruscha soʻzlar kirillcha + inglizcha soʻzlar lotincha, asl holida. Yana: sof oʻzbekcha (lotin), oʻzbekcha (kirill), English.
 - **Orfografiya**: `ş ç ğ ö ü` → `sh ch gʻ oʻ u`.
-- **Lugʻat**: context biasing uchun soʻzlar + aniq almashtirish qoidalari (`odov = Odoo`, `snupi = Snoopy`, har bir qatorda `notoʻgʻri = toʻgʻri`).
+- **Lugʻat**: faqat aniq almashtirish qoidalari (`odov = Odoo`, `snupi = Snoopy`, har bir qatorda `notoʻgʻri = toʻgʻri`). TinyASR’ga katta context roʻyxatlari uzatilmaydi.
 - **Ovozli buyruqlar va smart formatlash**: «vergul», «nuqta», «yangi qator», «yangi paragraf», «oʻchir» (oxirgi soʻz), «scratch that» (oxirgi gap), raqamlar («ikki yuz ellik ming» → 250 000, «двести пятьдесят тысяч» → 250 000), filler/takrorlarni tozalash.
-- **AI tozalash (lokal, ixtiyoriy)**: kichik Qwen2.5-0.5B-Instruct Q4 (~490 MB) + `llama-completion`; modelni sozlamalardan yuklab olish mumkin. Xavfsizlik tekshiruvi natijani rad etsa, asl matn qoladi.
+- **Xom natija va tahrir**: Tarixda yakuniy matn yonida normalizatsiya/lugʻatdan oldingi xom natijani koʻrish va yakuniy matnni tahrirlash mumkin.
 - **Ovoz va tebranish**: yozuv boshi/oxirida chime (4 xil uslub: Yumshoq, Qoʻngʻiroq, Minimal, Pop — «Tinglash» bilan) va trackpad tebranishi.
 - **Menu bar popover**: ikonkaga bossang — «Yozish» tugmasi, til almashtirish, oxirgi 3 matn, sozlamalar/tarix/yangilanish.
 - **Uzluksizlik**: mikrofon uzilishi/qurilma almashishida audio dvigatel avtomatik qayta ishga tushadi (watchdog); 6 daqiqadan oshsa yozuv xavfsiz yakunlanadi.
 - **Secure Input**: parol maydoni kabi xavfsiz maydonlarda global hotkey ishlamasligi HUD va menu bar (`lock.fill`) orqali bildiriladi; yozuv xavfsiz yakunlanadi, matn saqlanmaydi.
-- **Sozlamalar**: minimal oyna — klaviatura, til, mikrofon, HUD, ovoz/tebranish/formatlash, tezlik/quvvat, lugʻat, AI tozalash, tizim (Launch at Login, tarix saqlash muddati, ruxsatlar), yangilanish kanali.
+- **Sozlamalar**: minimal oyna — klaviatura, til, mikrofon, HUD, ovoz/tebranish/formatlash, tezlik/quvvat, lugʻat, tizim (Launch at Login, tarix saqlash muddati, ruxsatlar), yangilanish kanali.
 - **Diagnostika**: ruxsatlar, mikrofon qurilmalari, model versiyalari, quvvat rejimi, oxirgi xatolar, «Diagnostikani nusxalash»; opt-in log `~/Library/Logs/Snoopy.log` (matn mazmunisiz).
 - **Yangilanish**: 6 soatda bir marta jimgina avtomatik (ilova ochiq turganda ham), beta kanal, rollback (yangi nusxa ishga tushmasa eski nusxaga qaytish).
 - **Minimal UI**: menu bar ikonkasi + bitta oyna (Sozlamalar / Tarix / Diagnostika). Dock'da koʻrinmaydi.
@@ -83,10 +83,6 @@ tinyasr yangilanishini olish:
 
 Fn tugmasini tanlasangiz: System Settings → Keyboard → «Press 🌐 key to» → **Do Nothing** qilib qoʻyish **shart** (aks holda Globe tugmasi emoji oynasini ochadi, fokusni oladi va matn paste boʻlmaydi). Sozlamalarda bu holat haqida ogohlantirish chiqadi. Ishonchli variant — Oʻng `⌥` (default).
 
-### AI tozalash (lokal, ixtiyoriy)
-
-Sozlamalar → «AI tozalash» toggle'i + «Modelni yuklab olish (~490 MB)» (Qwen2.5-0.5B-Instruct Q4, `llama-completion` orqali). Model `~/Library/Application Support/Snoopy/models/` da saqlanadi; internet faqat yuklab olishda kerak. Natija xavfsizlik tekshiruvidan oʻtmasa (juda qisqa/uzun yoki soʻzlar mos kelmasa), asl matn qoladi.
-
 ### Ruxsatlarni tiklash
 
 ```bash
@@ -101,9 +97,8 @@ tccutil reset Accessibility com.abbos.snoopy
 - **Mikrofon**: Tizim default yoki aniq qurilma (MacBook mikrofoni, Bluetooth naushnik…)
 - **HUD**: joylashuv (pastda / tepada / kursor yonida), shaffoflik, shrift oʻlchami
 - **Ovoz, tebranish va formatlash**: ovozli signal + signal turi (Yumshoq / Qoʻngʻiroq / Minimal / Pop, «Tinglash»), trackpad tebranishi, ovozli buyruqlar + smart formatlash
-- **Tezlik va quvvat**: Tez rejim (`beam 1`), batareyada tejamkor rejim (`low_cpu` + `beam 1`)
-- **Lugʻat**: kontekst soʻzlari (vergul bilan) + almashtirish qoidalari (har bir qatorda `notoʻgʻri = toʻgʻri`)
-- **AI tozalash**: lokal Qwen 0.5B modelini yuklab olish/oʻchirish
+- **Tezlik va quvvat**: ixtiyoriy Tez rejim (`beam 1`); batareyada tejash faqat threadlarni 2 ga tushiradi, `beam 4` va `low_cpu=0` saqlanadi
+- **Lugʻat**: faqat aniq almashtirish qoidalari (har bir qatorda `notoʻgʻri = toʻgʻri`)
 - **Tizim**: «Kompyuter ochilganda ishga tushish», tarixni saqlash muddati (Doim/7/30/90 kun), onboardingni qayta ochish, Mikrofon/Accessibility holati
 - **Yangilanishlar**: kanal (Barqaror / Beta) + tekshirish
 - **Tarix** tab: qidiruv, «Bugun/Hafta/Sevimlilar» filtrlari, teglar, sevimlilar, nusxalash, oʻchirish, `.txt`/`.md`/`.json` eksport
@@ -207,7 +202,6 @@ SNOOPY_SELFTEST_RECORD=5 ./Snoopy.app/Contents/MacOS/Snoopy
 # Oynalarni ochib ko'rish: SNOOPY_OPEN_WINDOW=settings|history|diagnostics|popover
 # Yangilanish testi: SNOOPY_UPDATE_CHECK=1 / SNOOPY_UPDATE_AUTO=1
 # Login item testi: SNOOPY_LOGIN_TEST=1
-# AI tozalash selftest: SNOOPY_SELFTEST_AI=1 (aiCleanupEnabled yoniq bo'lsin)
 # Rollback helper testi: SNOOPY_ROLLBACK_TEST=1
 ```
 

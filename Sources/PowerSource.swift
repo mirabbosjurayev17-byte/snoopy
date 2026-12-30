@@ -18,14 +18,16 @@ enum PowerSource {
     }
 
     /// tinyasr threads: up to 4, scaled from performance cores (M1 Pro 8P → 4).
-    static func recommendedThreads() -> UInt32 {
-        UInt32(min(max(2, performanceCores()), 4))
+    /// Battery saver only reduces parallelism; it never lowers the accuracy beam.
+    static func recommendedThreads(powerSaver: Bool = false, onBattery: Bool = isOnBattery()) -> UInt32 {
+        let normal = min(max(2, performanceCores()), 4)
+        if powerSaver && onBattery { return UInt32(min(2, normal)) }
+        return UInt32(normal)
     }
 
-    /// Effective live-session settings considering manual fast mode and battery saver.
+    /// Effective live-session settings. Fast mode is explicit; battery saver only affects threads.
     static func effectiveMode(fastMode: Bool, powerSaver: Bool) -> (beam: UInt32, lowCPU: Bool, onBattery: Bool) {
         let battery = isOnBattery()
-        let saver = battery && powerSaver
-        return (beam: (fastMode || saver) ? 1 : 4, lowCPU: saver, onBattery: battery)
+        return (beam: fastMode ? 1 : 4, lowCPU: false, onBattery: battery)
     }
 }

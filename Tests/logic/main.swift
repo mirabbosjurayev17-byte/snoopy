@@ -63,6 +63,16 @@ check(SmartText.cleanupSpacing("github.com saytiga kiring") == "Github.com sayti
 check(SmartText.cleanupSpacing("narx 1,5 ming") == "Narx 1,5 ming", "decimal comma not split, got \(SmartText.cleanupSpacing("narx 1,5 ming"))")
 check(SmartText.processFinal("odov ga ikki yuz ming so'm vergul mayli", rules: rules) == "Odoo ga 200 000 so'm, mayli", "pipeline, got \(SmartText.processFinal("odov ga ikki yuz ming so'm vergul mayli", rules: rules))")
 
+// MARK: - PowerSource / accuracy guardrails
+
+print("== PowerSource")
+let saverMode = PowerSource.effectiveMode(fastMode: false, powerSaver: true)
+check(saverMode.beam == 4, "battery saver must keep beam 4, got \(saverMode.beam)")
+check(saverMode.lowCPU == false, "battery saver must not enable low_cpu")
+check(PowerSource.effectiveMode(fastMode: true, powerSaver: true).beam == 1, "explicit fast mode is beam 1")
+check(PowerSource.recommendedThreads(powerSaver: true, onBattery: true) <= 2, "battery saver reduces threads only")
+check(PowerSource.recommendedThreads(powerSaver: false, onBattery: true) >= 2, "normal battery mode keeps accuracy threads")
+
 // MARK: - ReleaseInfo
 
 print("== ReleaseInfo")
@@ -100,6 +110,13 @@ let s1 = TranscriptStore(directory: tmp)
 check(s1.history.isEmpty && s1.recoveredText == nil, "fresh store is empty")
 let e1 = s1.addHistory("first")
 check(e1?.text == "first" && e1?.date != nil && e1?.source == "dictation", "addHistory returns entry with date/source")
+let rawEntry = s1.addHistory("Yakuniy matn", rawText: "Xom natija", source: "dictation")
+check(rawEntry?.rawText == "Xom natija", "raw transcript is stored separately")
+if let rawID = rawEntry?.id {
+    s1.updateText(id: rawID, text: "Tahrirlangan matn")
+    check(s1.history.first(where: { $0.id == rawID })?.text == "Tahrirlangan matn", "history text can be edited")
+    s1.removeHistory(id: rawID)
+}
 s1.addHistory("second")
 s1.addHistory("first")
 check(s1.history.map(\.text) == ["first", "second"], "dedupe + newest first, got \(s1.history.map(\.text))")

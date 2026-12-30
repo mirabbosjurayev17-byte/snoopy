@@ -1,5 +1,12 @@
 # Snoopy changelog
 
+## Unreleased
+
+- TinyASR context biasing olib tashlandi: lugʻat faqat aniq `notoʻgʻri = toʻgʻri` almashtirishlari bilan ishlaydi.
+- Lokal AI tozalash (Qwen/llama.cpp) butunlay olib tashlandi.
+- Batareya rejimi endi `beam 1` yoki `low_cpu` ga tushirmaydi; faqat threadlar soni kamayadi.
+- Tarixda xom natijani koʻrish va yakuniy matnni tahrirlash qoʻshildi.
+
 ## 0.4.0 — 2026-12-22
 
 - **Public versiyadan fayl transkripsiyasi va CLI olib tashlandi**: `snoopy transcribe`, «Open With → Snoopy», fayl drop zonasi, `snoopy` CLI symlink, `FileTranscriber`/`CLI` kodlari — yoʻq.

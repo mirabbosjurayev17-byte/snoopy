@@ -1,5 +1,6 @@
 import AppKit
 import AVFoundation
+import Combine
 import SwiftUI
 
 /// First-run interactive onboarding: hotkey choice, permissions, live test field.
@@ -47,14 +48,43 @@ final class OnboardingController: NSObject, NSWindowDelegate {
 struct OnboardingView: View {
     let onDone: () -> Void
 
-    @State private var step = 0
-    @State private var hotkey: HotkeyChoice = SettingsStore.shared.hotkey
-    @State private var testText: String = ""
-    @State private var micOK = AudioRecorder.microphoneAuthorized
-    @State private var axOK = TextInserter.isTrusted
-    @State private var fnConflict = SettingsView.fnKeyTriggersSystemAction()
+    // Explicit State storage keeps CLI-tools builds working without SwiftUIMacros.
+    private var _step = State(initialValue: 0)
+    private var step: Int {
+        get { _step.wrappedValue }
+        nonmutating set { _step.wrappedValue = newValue }
+    }
+    private var _hotkey = State(initialValue: SettingsStore.shared.hotkey)
+    private var hotkey: HotkeyChoice {
+        get { _hotkey.wrappedValue }
+        nonmutating set { _hotkey.wrappedValue = newValue }
+    }
+    private var _testText = State(initialValue: "")
+    private var testText: String {
+        get { _testText.wrappedValue }
+        nonmutating set { _testText.wrappedValue = newValue }
+    }
+    private var _micOK = State(initialValue: AudioRecorder.microphoneAuthorized)
+    private var micOK: Bool {
+        get { _micOK.wrappedValue }
+        nonmutating set { _micOK.wrappedValue = newValue }
+    }
+    private var _axOK = State(initialValue: TextInserter.isTrusted)
+    private var axOK: Bool {
+        get { _axOK.wrappedValue }
+        nonmutating set { _axOK.wrappedValue = newValue }
+    }
+    private var _fnConflict = State(initialValue: SettingsView.fnKeyTriggersSystemAction())
+    private var fnConflict: Bool {
+        get { _fnConflict.wrappedValue }
+        nonmutating set { _fnConflict.wrappedValue = newValue }
+    }
 
     private let timer = Timer.publish(every: 1.0, on: .main, in: .common).autoconnect()
+
+    init(onDone: @escaping () -> Void) {
+        self.onDone = onDone
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 18) {
@@ -115,7 +145,7 @@ struct OnboardingView: View {
             Text("Qaysi tugma bilan gapirasiz?")
                 .font(.system(size: 12.5, weight: .medium))
                 .padding(.top, 8)
-            Picker("", selection: $hotkey) {
+            Picker("", selection: _hotkey.projectedValue) {
                 ForEach([HotkeyChoice.rightOption, .fn], id: \.self) { choice in
                     Text(choice.title).tag(choice)
                 }
@@ -184,7 +214,7 @@ struct OnboardingView: View {
                 .font(.system(size: 13))
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
-            TextEditor(text: $testText)
+            TextEditor(text: _testText.projectedValue)
                 .font(.system(size: 14))
                 .scrollContentBackground(.hidden)
                 .padding(8)

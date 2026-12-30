@@ -220,7 +220,16 @@ final class HUDController {
 
 struct HUDView: View {
     @ObservedObject var model: HUDModel
-    @State private var pulse = false
+    // Explicit State storage keeps CLI-tools builds working without SwiftUIMacros.
+    private var _pulse = State(initialValue: false)
+    private var pulse: Bool {
+        get { _pulse.wrappedValue }
+        nonmutating set { _pulse.wrappedValue = newValue }
+    }
+
+    init(model: HUDModel) {
+        self.model = model
+    }
 
     private var fontScale: CGFloat { CGFloat(model.fontSize / 15.0) }
 

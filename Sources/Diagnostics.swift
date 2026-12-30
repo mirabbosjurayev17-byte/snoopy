@@ -19,13 +19,13 @@ enum Diagnostics {
         #endif
         let pCores = PowerSource.performanceCores()
         let total = ProcessInfo.processInfo.activeProcessorCount
-        lines.append("CPU: P=\(pCores) total=\(total) tinyasr threads=\(PowerSource.recommendedThreads())")
-        lines.append("Power: \(PowerSource.isOnBattery() ? "battery" : "AC")")
         let store = SettingsStore.shared
         let mode = PowerSource.effectiveMode(fastMode: store.fastMode, powerSaver: store.powerSaver)
-        lines.append("Mode: lang=\(store.language.rawValue) beam=\(mode.beam) lowCPU=\(mode.lowCPU) fastMode=\(store.fastMode) powerSaver=\(store.powerSaver)")
-        lines.append("Features: sound=\(store.soundEnabled) haptic=\(store.hapticEnabled) smart=\(store.smartFormatting) aiCleanup=\(store.aiCleanupEnabled)")
-        lines.append("AI cleanup: llama=\(AICleanup.shared.hasLlama ? (AICleanup.findLlamaCLI() ?? "yes") : "missing") model=\(AICleanup.shared.hasModel ? "ready" : "missing")")
+        let threads = PowerSource.recommendedThreads(powerSaver: store.powerSaver, onBattery: mode.onBattery)
+        lines.append("CPU: P=\(pCores) total=\(total) tinyasr threads=\(threads)")
+        lines.append("Power: \(mode.onBattery ? "battery" : "AC")")
+        lines.append("Mode: lang=\(store.language.rawValue) beam=\(mode.beam) lowCPU=\(mode.lowCPU) fastMode=\(store.fastMode) powerSaver=\(store.powerSaver) threads=\(threads)")
+        lines.append("Features: sound=\(store.soundEnabled) haptic=\(store.hapticEnabled) smart=\(store.smartFormatting) dictionaryRules=\(DictionaryRules.parse(store.replacements).count)")
         let lastCheck = UserDefaults.standard.double(forKey: "lastUpdateCheck")
         let lastText = lastCheck > 0 ? ISO8601DateFormatter().string(from: Date(timeIntervalSince1970: lastCheck)) : "never"
         lines.append("Updates: channel=\(store.updateChannel.rawValue) lastCheck=\(lastText)")
